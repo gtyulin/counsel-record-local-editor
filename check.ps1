@@ -7,6 +7,7 @@ $script:bad = 0
 function OK($m)   { Write-Host "[OK] $m" -ForegroundColor Green }
 function BAD($m)  { Write-Host "[缺] $m" -ForegroundColor Red; $script:bad++ }
 function WARN($m) { Write-Host "[注意] $m" -ForegroundColor Yellow }
+function OPT($m)  { Write-Host "[選用] $m" -ForegroundColor Cyan }
 
 Write-Host "=== 輔導紀錄本機編輯器 環境檢查 ===`n"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -55,14 +56,24 @@ if (Test-Path -LiteralPath $wd -PathType Container) {
   $wm = Get-ChildItem -LiteralPath $wd -Filter 'ggml-*.bin' | Select-Object -First 1
 }
 if ($cli -and $wm) { OK "Whisper 語音轉寫：$($cli.FullName)；模型 $($wm.Name)" }
-elseif (-not $cli) { BAD "沒有 Whisper 程式：把 whisper.cpp 的 Windows 版解壓縮到 $wd（不用錄音功能可略過）" }
-else { BAD "沒有 Whisper 模型檔：把 ggml-large-v3-turbo-q5_0.bin 放進 $wd（不用錄音功能可略過）" }
+elseif (-not $cli) { OPT "沒有 Whisper 程式（只用文字紀錄可以不裝）：要錄音轉逐字稿，把 whisper.cpp 的 Windows 版解壓縮到 $wd" }
+else { OPT "沒有 Whisper 模型檔（只用文字紀錄可以不裝）：要錄音轉逐字稿，把 ggml-large-v3-turbo-q5_0.bin 放進 $wd" }
+$ff = Get-Command ffmpeg
+if (-not $ff -and (Test-Path -LiteralPath $wd -PathType Container)) { $ff = Get-ChildItem -LiteralPath $wd -Recurse -Filter 'ffmpeg.exe' | Select-Object -First 1 }
+if ($ff) { OK "ffmpeg（長錄音由它轉檔，不會吃光瀏覽器記憶體）" } else { OPT "沒有 ffmpeg：錄音在瀏覽器裡轉檔，超過約 30 分鐘的錄音可能失敗。可用 winget install Gyan.FFmpeg 安裝（約 150 MB）" }
 
 # 6. 埠與硬碟
 $used = $false; try { Invoke-WebRequest -Uri 'http://127.0.0.1:8765/api/status' -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop | Out-Null; $used = $true } catch {}
 if ($used) { WARN "編輯器已經在執行（瀏覽器開 http://127.0.0.1:8765/ 就能用；不要再雙擊 start.bat）" } else { OK "8765 埠可用" }
 $drv = (Get-Item $here).PSDrive
-if ($drv -and $drv.Free) { $free = [math]::Round($drv.Free / 1GB, 1); if ($free -ge 15) { OK "硬碟 $($drv.Name): 剩餘 $free GB" } else { WARN "硬碟 $($drv.Name): 只剩 $free GB（模型約需 8 GB，建議保留 15 GB）" } }
+if ($drv -and $drv.Free) { $free = [math]::Round($drv.Free / 1GB, 1); if ($free -ge 15) { OK "硬碟 $($drv.Name): 剩餘 $free GB" } else { WARN "硬碟 $($drv.Name): 只剩 $free GB（安裝時下載約 8 GB、裝好後約佔 12 GB，建議預留 15 GB）" } }
+
+# 7. 資料安全
+$dl = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders').'{374DE290-123F-4565-9164-39C4925E467B}'
+if ($dl) { $dl = [Environment]::ExpandEnvironmentVariables($dl) } else { $dl = Join-Path $env:USERPROFILE 'Downloads' }
+if ($dl -match 'OneDrive|Google Drive|GoogleDrive|Dropbox|iCloud') { WARN "「下載」資料夾在雲端同步路徑（$dl）：存檔時請直接選外接碟，不要存到「下載」，否則檔案會被同步上雲" }
+else { OK "「下載」資料夾：$dl（不在雲端同步路徑）" }
+WARN "請向資訊組確認：程式資料夾所在的磁碟沒有裝還原卡／還原磁區（否則重開機草稿會消失）；這台輔導專用電腦建議開啟 BitLocker 磁碟加密"
 
 Write-Host ""
 if ($script:bad -eq 0) { Write-Host "檢查完成：沒有缺少的項目。雙擊 start.bat 開始使用。" -ForegroundColor Green }

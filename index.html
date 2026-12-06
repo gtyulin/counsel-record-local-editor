@@ -115,6 +115,18 @@
   .tline.nt { color: #5b21b6; }
   h3.sec { font-size: 16px; margin: 18px 0 6px; display: flex; gap: 8px; align-items: center; }
   ins.new { background: #fde68a; text-decoration: none; }
+  .entry { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 16px; }
+  .entry button { text-align: left; padding: 14px 16px; border-radius: 10px; border: 2px solid var(--line); background: #fff; }
+  .entry button b { display: block; font-size: 17px; color: var(--accent); margin-bottom: 2px; }
+  .entry button span { font-size: 14px; color: var(--muted); }
+  .entry button:hover { border-color: var(--accent); }
+  @media (max-width: 700px) { .entry { grid-template-columns: 1fr; } }
+  .ethic { background: #f5f3ff; color: #4c1d95; border-radius: 8px; padding: 8px 12px; font-size: 14px; margin-bottom: 10px; }
+  .copyrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+  .copyrow button { font-size: 13px; padding: 1px 8px; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 14px; z-index: 40; }
+  .clearbox { border: 1px dashed var(--danger); border-radius: 8px; padding: 8px 10px; margin-top: 14px; font-size: 14px; }
+  .clearbox button { margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -136,6 +148,9 @@
     <button id="newBtn">新紀錄</button>
     <input id="title" placeholder="紀錄標題（請勿寫學生真名）">
     <span class="muted" id="saveState"></span>
+    <span class="muted" id="expState"></span>
+    <button class="link" id="pkgOut" title="把整份草稿存到外接碟，下次接續編輯">匯出草稿包</button>
+    <button class="link" id="pkgIn">匯入草稿包</button><input type="file" id="pkgFile" accept=".json,.counsel.json" class="hidden">
     <span class="spacer"></span>
     <span id="aiState" class="pill">檢查中</span>
     <span class="muted" id="who"></span>
@@ -143,7 +158,7 @@
     <button class="link" id="pwBtn">改密碼</button>
     <button class="link" id="outBtn">登出</button>
   </header>
-  <div id="banner">所有處理都在這台電腦完成，不連外部網路。AI 的轉寫、整理、分類都可能出錯，每一處都要老師確認後才算數。</div>
+  <div id="banner"><b>本機草稿處理工具</b>：所有處理都在這台電腦完成，不連外部網路。這台電腦只放草稿，<span id="retainTxt">7</span> 天沒修改就自動清除；定稿請存到你的加密外接碟，或貼回學校正式輔導系統。AI 的轉寫、整理、分類都可能出錯，每一處都要老師確認後才算數。</div>
   <div class="tabs">
     <button data-tab="tr">① 逐字稿</button>
     <button data-tab="deid">　└ 去識別化</button>
@@ -155,6 +170,11 @@
       <!-- ① 逐字稿 -->
       <div class="paper" id="pTr">
         <h2>① 逐字稿</h2>
+        <div id="entryBox" class="entry hidden">
+          <button id="entryA"><b>我有晤談錄音</b><span>錄音 → ① 逐字稿 → 去識別化 → ② 整理事實 → ③ 檢視與修正</span></button>
+          <button id="entryB"><b>我有文字紀錄／速記（不需錄音）</b><span>貼上或匯入 .txt／.docx → 去識別化 → ③ 檢視與修正</span></button>
+        </div>
+        <div class="ethic">錄音前：請依輔導倫理與校規取得學生（未成年者依規定含法定代理人）知情同意；建議用不連網的錄音筆，不要用會自動備份到雲端（iCloud、Google 相簿）的手機；逐字稿校對完成後，依校內規範銷毀原始錄音。</div>
         <div class="bar">
           <button class="primary" id="audioBtn">選擇錄音檔轉逐字稿</button><input type="file" id="audioIn" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.flac" class="hidden">
           <button id="demoAudioBtn">用示範錄音試試</button>
@@ -173,8 +193,8 @@
         <div id="segList"></div>
         <div class="bar" style="margin-top:12px">
           <button class="primary" id="toDeidBtn">下一步：去識別化</button>
-          <button id="dlTransBtn">下載逐字稿</button>
-          <button class="danger" id="delBtn">刪除這份紀錄</button>
+          <button id="dlTransBtn">存成檔案</button>
+          <button class="danger" id="delBtn">刪除整份本機草稿</button>
         </div>
       </div>
       <!-- ① 去識別化 -->
@@ -189,10 +209,11 @@
         <textarea id="deidSrc" style="min-height:28vh" placeholder="從①帶入逐字稿；自己寫的紀錄有真名，也可以貼在這裡處理。"></textarea>
         <div class="bar" style="margin-top:12px"><b>替換後預覽</b><span class="muted">藍底是已換成代號的地方</span></div>
         <div class="preview" id="deidPreview"></div>
+        <div class="warnbox">換掉名字不等於完全匿名。這份文字若要帶去團督、個案研討或貼給雲端 AI 討論，特殊家庭背景、特定社團或比賽、明確日期組合起來仍可能認出學生，請到③用「意見修改」把這類間接線索一併模糊化。</div>
         <div class="bar" style="margin-top:12px">
           <button class="primary" id="deidToM2">逐字稿 → 送到「② 轉成輔導紀錄」</button>
           <button id="deidToM3">自己寫的紀錄 → 送到「③ 檢視與修正」</button>
-          <button id="deidDl">下載去識別化文字</button>
+          <button id="deidDl">存成檔案</button>
         </div>
       </div>
       <!-- ② -->
@@ -211,10 +232,13 @@
         <h3 class="sec">3. 計畫（P）　<span class="badge me">只由老師填寫</span></h3>
         <textarea id="pTxt2" style="min-height:90px" placeholder="後續處置、約定、聯繫、轉介。這一欄 AI 不會代寫。"></textarea>
         <h3 class="sec">4. 合併成文稿</h3>
-        <div class="bar"><button class="primary" id="composeBtn">合併成文稿</button><button id="polishBtn">請 AI 修順語句（可不用）</button></div>
+        <div class="bar"><button class="primary" id="composeBtn">合併成文稿</button><button id="polishBtn">請 AI 修順語句（可不用）</button>
+          <span class="muted">修順哪幾段：<label><input type="checkbox" style="width:auto" data-pol="S" checked>S</label> <label><input type="checkbox" style="width:auto" data-pol="O" checked>O</label> <label><input type="checkbox" style="width:auto" data-pol="A">A</label> <label><input type="checkbox" style="width:auto" data-pol="P">P</label></span></div>
+        <div class="warnbox" style="margin-bottom:8px">涉及自傷、霸凌、法定通報等高風險段落，建議不要修順，保留原話最準確。A、P 是你親寫的，預設不讓 AI 動。</div>
         <div id="polishView"></div>
+        <div class="copyrow" id="draftCopy"></div>
         <textarea id="draft" style="min-height:40vh" placeholder="按「合併成文稿」後，S、O、A、P 會照固定格式排在這裡，可以直接修改。"></textarea>
-        <div class="bar" style="margin-top:10px"><button class="primary" id="draftToM3">送到「③ 檢視與修正」</button><button id="dlDraftBtn">下載文稿</button></div>
+        <div class="bar" style="margin-top:10px"><button class="primary" id="draftToM3">送到「③ 檢視與修正」</button><button id="dlDraftBtn">存成檔案</button></div>
       </div>
       <!-- ③ -->
       <div class="paper hidden" id="pRefine">
@@ -225,7 +249,7 @@
           <div class="bar">
             <button id="importBtn">匯入 .txt／.docx</button><input type="file" id="fileIn" accept=".txt,.docx" class="hidden">
             <button id="demoRefineBtn">載入示範紀錄</button>
-            <button id="dlRawBtn">下載目前全文</button>
+            <button id="dlRawBtn">存成檔案</button><button id="copyRawBtn">複製全文</button>
           </div>
           <textarea id="rawText" style="min-height:58vh" placeholder="從②送過來，或貼上、打字、匯入自己寫的輔導紀錄。"></textarea>
         </div>
@@ -258,14 +282,14 @@ async function waitJob(job, onProg) {
   while (true) {
     await new Promise(r => setTimeout(r, 1500));
     const j = await api('/api/job?id=' + job);
-    if (j.state === 'running') { onProg && onProg(j.progress || 0); continue; }
+    if (j.state === 'running' || j.state === 'queued') { onProg && onProg(j.progress || 0, j.state, j.stage); continue; }
     if (j.state === 'error') throw new Error(j.error);
     return j.result;
   }
 }
 async function aiJob(kind, body, btn, label) {
   const old = btn.textContent; btn.disabled = true; btn.textContent = label + '…';
-  try { const { job } = await api('/api/ai/' + kind, body); return await waitJob(job, p => btn.textContent = `${label}… ${p}%`); }
+  try { const { job } = await api('/api/ai/' + kind, body); return await waitJob(job, (p, st) => btn.textContent = st === 'queued' ? '排隊等待顯卡中…（另一個工作在用）' : `${label}… ${p}%`); }
   finally { btn.disabled = false; btn.textContent = old; }
 }
 
@@ -282,9 +306,11 @@ async function boot() {
   $('#who').textContent = st.user + (st.admin ? '（管理者）' : '');
   $('#usersBtn').classList.toggle('hidden', !st.admin);
   setState(st); setInterval(async () => { try { setState(await api('/api/status')); } catch (e) {} }, 30000);
+  $('#retainTxt').textContent = st.retain_days;
   await refreshList(); const first = $('#recSel').value; first ? await openRec(first) : newRec();
 }
 function setState(st) {
+  if (ME && ME.user && !st.user) return idleOut();
   ME = Object.assign(ME || {}, st);
   const e = $('#aiState'); e.className = 'pill ' + (st.ollama ? 'on' : 'off');
   e.textContent = (st.ollama ? 'AI 可用' : 'AI 未啟動') + '｜' + (st.whisper ? '語音轉寫可用' : '未裝語音轉寫');
@@ -301,28 +327,46 @@ $('#lBtn').onclick = async () => {
   } catch (e) { $('#lErr').textContent = e.message; }
 };
 $('#lPw').onkeydown = e => { if (e.key === 'Enter' && $('#pw2wrap').classList.contains('hidden')) $('#lBtn').click(); };
-$('#outBtn').onclick = async () => { await save(); await api('/api/logout', {}); location.reload(); };
+$('#outBtn').onclick = async () => { await save(); await api('/api/logout', {}); alert('已登出。離開這台電腦前，請確認「下載」資料夾裡沒有留下輔導相關檔案（可執行 cleanup_downloads.ps1 檢查）。'); location.reload(); };
+
+// 閒置逾時：立刻清掉畫面與記憶體裡的紀錄，回到登入畫面
+function idleOut() {
+  REC = null; dirty = false; clearTimeout(saveTimer); resetAudio();
+  ['#segList', '#deidPreview', '#factsView', '#polishView', '#view', '#soapView', '#side', '#draftCopy'].forEach(q => { const e = $(q); if (e) e.innerHTML = ''; });
+  ['#deidSrc', '#aTxt2', '#pTxt2', '#draft', '#rawText', '#title'].forEach(q => $(q).value = '');
+  $('#recSel').innerHTML = ''; closeModal(); $('#app').classList.add('hidden');
+  alert('已閒置 30 分鐘，自動登出。畫面上的紀錄已清除，請重新登入。'); location.reload();
+}
 
 // ---------- 紀錄存取 ----------
 function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function blankData() {
-  return { tr: { segs: [] }, deid: { src: '', map: [], rules: { id: true, phone: true, email: true, nid: true } },
+  return { tr: { segs: [] }, deid: { src: '', map: [], rules: { id: true, phone: true, email: true, nid: true, cls: true } },
            m2: { lines: [], items: null, A: '', P: '', draft: '', prop: null }, text: '', comments: [], soap: null };
 }
 async function refreshList(sel) {
   const list = await api('/api/records');
-  $('#recSel').innerHTML = list.length ? list.map(r => `<option value="${r.id}">${esc(r.title || '未命名')}</option>`).join('') : '<option value="">（還沒有紀錄）</option>';
+  LIST = list;
+  $('#recSel').innerHTML = list.length ? list.map(r => `<option value="${r.id}">${esc(r.title || '未命名')}（剩 ${daysLeft(r.expires)} 天）</option>`).join('') : '<option value="">（還沒有紀錄）</option>';
   if (sel) $('#recSel').value = sel;
+  showExp();
+}
+let LIST = [];
+function daysLeft(exp) { return Math.max(0, Math.ceil((exp - Date.now() / 1000) / 86400)); }
+function showExp() {
+  const r = REC && REC.id && LIST.find(x => x.id === REC.id);
+  $('#expState').textContent = r ? `｜這台電腦保留到 ${new Date(r.expires * 1000).toLocaleDateString()}（剩 ${daysLeft(r.expires)} 天，修改後重新起算）` : '';
 }
 function resetAudio() { if (AUDIO_URL) URL.revokeObjectURL(AUDIO_URL); AUDIO_URL = null; $('#player').removeAttribute('src'); $('#player').classList.add('hidden'); $('#audioName').textContent = ''; }
-function newRec() { PII_LEFT = null; resetAudio(); REC = { id: null, title: '晤談紀錄 ' + today(), data: blankData() }; dirty = false; loadUI(); setTab('tr'); }
+function newRec() { PII_LEFT = null; resetAudio(); REC = { id: null, title: '晤談紀錄 ' + today(), data: blankData() }; dirty = false; loadUI(); showExp(); setTab('tr'); }
 async function openRec(id) {
   PII_LEFT = null; resetAudio();
   await save(); const r = await api('/api/record?id=' + id);
   const d = Object.assign(blankData(), r.data);
   if (r.data.transcript && !(r.data.tr && r.data.tr.segs.length)) d.tr = { segs: parseTranscript(r.data.transcript) };   // 舊版紀錄
   delete d.transcript;
-  REC = { id: r.id, title: r.title, data: d }; dirty = false; loadUI(); $('#recSel').value = r.id;
+  if (d.deid.rules && d.deid.rules.cls === undefined) d.deid.rules.cls = true;
+  REC = { id: r.id, title: r.title, data: d }; dirty = false; loadUI(); $('#recSel').value = r.id; showExp();
   setTab(d.text ? 'refine' : d.m2.lines.length ? 'm2' : d.deid.src ? 'deid' : 'tr');
 }
 function loadUI() {
@@ -334,19 +378,58 @@ function loadUI() {
 function touch() { dirty = true; $('#saveState').textContent = '未儲存…'; clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
 async function save() {
   if (!REC || !dirty) return; dirty = false; clearTimeout(saveTimer);
-  try { const r = await api('/api/record', { id: REC.id, title: REC.title, data: REC.data }); const isNew = !REC.id; REC.id = r.id; $('#saveState').textContent = '已儲存'; if (isNew) await refreshList(REC.id); }
+  try { const r = await api('/api/record', { id: REC.id, title: REC.title, data: REC.data }); const isNew = !REC.id; REC.id = r.id; $('#saveState').textContent = '已儲存';
+    const it = LIST.find(x => x.id === REC.id); if (isNew) await refreshList(REC.id); else if (it) { it.expires = Date.now() / 1000 + ME.retain_days * 86400; showExp(); } }
   catch (e) { dirty = true; $('#saveState').textContent = '儲存失敗：' + e.message; }
 }
 $('#recSel').onchange = e => e.target.value && openRec(e.target.value);
+// 草稿包：未完稿存回外接碟，下次匯入接續；存好後可以把這台電腦上的草稿移除
+$('#pkgOut').onclick = async () => {
+  await save();
+  await download((REC.title || '草稿') + '.counsel.json', JSON.stringify({ kind: 'counsel-draft', v: 1, title: REC.title, data: REC.data }), 'json');
+  if (REC.id && confirm('草稿包存好了嗎？\n存好的話，要不要把這份草稿從這台電腦移除？（按「確定」移除；下次用「匯入草稿包」接續）')) {
+    await api('/api/record/delete', { id: REC.id }); await refreshList(); const f = $('#recSel').value; f ? openRec(f) : newRec();
+  }
+};
+$('#pkgIn').onclick = () => $('#pkgFile').click();
+$('#pkgFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()); if (j.kind !== 'counsel-draft' || !j.data) throw new Error('這不是本編輯器存的草稿包');
+    await save(); PII_LEFT = null; resetAudio();
+    REC = { id: null, title: String(j.title || '匯入的草稿'), data: Object.assign(blankData(), j.data) };
+    loadUI(); dirty = true; await save(); setTab(REC.data.text ? 'refine' : REC.data.m2.lines.length ? 'm2' : REC.data.deid.src ? 'deid' : 'tr'); toast('已匯入草稿包');
+  } catch (err) { alert('匯入失敗：' + err.message); }
+};
 $('#newBtn').onclick = async () => { await save(); newRec(); };
 $('#title').oninput = e => { REC.title = e.target.value; touch(); };
 $('#delBtn').onclick = async () => {
   if (!REC.id) return newRec();
-  if (!confirm('確定刪除「' + REC.title + '」？（會移到該帳號的 trash 資料夾，管理者可找回）')) return;
+  if (!confirm('確定把整份草稿「' + REC.title + '」從這台電腦移除？\n（會先移到該帳號的 trash 資料夾，' + ME.retain_days + ' 天內管理者可找回，之後自動清除）')) return;
   await api('/api/record/delete', { id: REC.id }); await refreshList(); const f = $('#recSel').value; f ? openRec(f) : newRec();
 };
-window.addEventListener('beforeunload', () => { if (dirty) save(); });
-function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/plain;charset=utf-8' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+window.addEventListener('beforeunload', () => {   // 關分頁前把最後的修改送出（keepalive 讓請求在頁面關掉後仍會送完）
+  if (dirty && REC) fetch('/api/record', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: REC.id, title: REC.title, data: REC.data }), keepalive: true });
+});
+// 存檔：優先跳出 Windows「另存新檔」讓老師直接選外接碟，檔案不經過「下載」資料夾
+async function download(name, text, type) {
+  const json = type === 'json', blob = new Blob([json ? text : '\ufeff' + text], { type: json ? 'application/json' : 'text/plain;charset=utf-8' });
+  name = name.replace(/[\\/:*?"<>|]/g, '_');
+  if (window.showSaveFilePicker) {
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: name, id: 'counsel', types: [{ description: json ? 'JSON' : '文字檔', accept: { [json ? 'application/json' : 'text/plain']: [name.slice(name.lastIndexOf('.'))] } }] });
+      const w = await h.createWritable(); await w.write(blob); await w.close(); toast('已存檔：' + h.name); return;
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '輔導草稿_' + name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  alert('檔案已存到「下載」資料夾（檔名開頭是「輔導草稿_」）。\n請移到你的外接碟；離開這台電腦前，記得清掉「下載」裡的這些檔案。');
+}
+function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 1800); }
+async function copyText(t, what) {
+  try { await navigator.clipboard.writeText(t); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast('已複製' + (what ? '：' + what : ''));
+}
 async function readTextFile(f) {
   if (/\.docx$/i.test(f.name)) return (await api('/api/docx', await f.arrayBuffer(), true)).text;
   if (/\.doc$/i.test(f.name)) throw new Error('舊版 .doc 請先用 Word 另存成 .docx');
@@ -398,6 +481,8 @@ function assembled() {
 function renderTr() {
   const ss = segs(), pend = ss.filter(s => s.prop != null).length, unl = utts().filter(s => !s.spk).length, aiSpk = utts().filter(s => s.spkAi).length;
   $('#cleanAllOk').classList.toggle('hidden', !pend); $('#cleanAllNo').classList.toggle('hidden', !pend);
+  const fresh = !ss.length && !REC.data.deid.src.trim() && !REC.data.text.trim() && !REC.data.m2.lines.length;
+  $('#entryBox').classList.toggle('hidden', !fresh);
   $('#segList').innerHTML = ss.length ? ss.map(segHtml).join('') : '<p class="muted">還沒有逐字稿。用上面的按鈕轉錄音、貼上現成逐字稿，或先載入示範。</p>';
   bindSegs();
   $('#side').innerHTML = `<h2>① 逐字稿</h2>
@@ -454,6 +539,8 @@ function seek(t) {
   p.currentTime = Math.max(0, t - 0.5); p.play();
 }
 function setAudio(blob, name) { resetAudio(); AUDIO_URL = URL.createObjectURL(blob); const p = $('#player'); p.src = AUDIO_URL; p.classList.remove('hidden'); $('#audioName').textContent = '錄音：' + name; }
+$('#entryA').onclick = () => { $('#entryBox').classList.add('hidden'); $('#audioBtn').focus(); };
+$('#entryB').onclick = () => setTab('deid');
 $('#playOnlyBtn').onclick = () => $('#playIn').click();
 $('#playIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setAudio(f, f.name); };
 $('#audioBtn').onclick = () => $('#audioIn').click();
@@ -476,12 +563,24 @@ async function transcribe(blob, name) {
   const prog = $('#recProg'), bar = $('#recBar'), msg = $('#recMsg'), btns = [$('#audioBtn'), $('#demoAudioBtn')];
   btns.forEach(b => b.disabled = true); prog.classList.remove('hidden'); bar.value = 0; setAudio(blob, name);
   try {
-    msg.textContent = '正在瀏覽器裡轉換錄音格式…';
-    const { wav, seconds } = await toWav16k(blob);
-    msg.textContent = `錄音長度約 ${Math.round(seconds / 6) / 10} 分鐘，交給 Whisper 轉文字中…（第一次使用要先載入模型，會多等一下）`;
-    const { job } = await api('/api/transcribe', wav, true);
-    const t0 = Date.now();
-    const res = await waitJob(job, p => { bar.value = p; msg.textContent = `轉文字中… ${p}%（已經過 ${Math.round((Date.now() - t0) / 1000)} 秒）`; });
+    let body, headers = {};
+    if (ME.ffmpeg) {   // 這台電腦有 ffmpeg：直接上傳原始錄音，由 ffmpeg 轉檔，長錄音也不會吃光瀏覽器記憶體
+      body = blob; headers['X-Audio-Raw'] = '1'; msg.textContent = '上傳錄音中…';
+    } else {
+      if (blob.size > 150 * 1024 * 1024 && !confirm('錄音檔很大（' + Math.round(blob.size / 1048576) + ' MB），在瀏覽器裡轉檔可能會當掉。建議請資訊組安裝 ffmpeg，或把錄音切成幾段。仍要試試看嗎？')) throw new Error('已取消');
+      msg.textContent = '正在瀏覽器裡轉換錄音格式…';
+      const { wav, seconds } = await toWav16k(blob).catch(() => { throw new Error('瀏覽器無法解讀這個錄音檔（可能太大或格式不支援）。建議安裝 ffmpeg，或另存成 mp3／wav、分段後再試'); });
+      body = wav; msg.textContent = `錄音長度約 ${Math.round(seconds / 6) / 10} 分鐘，交給 Whisper 轉文字中…（第一次使用要先載入模型，會多等一下）`;
+    }
+    const r = await fetch('/api/transcribe', { method: 'POST', headers, body });
+    const jj = await r.json().catch(() => ({ error: '伺服器沒有回應' }));
+    if (r.status === 401) { location.reload(); return; }
+    if (jj.error) throw new Error(jj.error);
+    const job = jj.job, t0 = Date.now();
+    const res = await waitJob(job, (p, st, stage) => {
+      bar.value = p; const sec = Math.round((Date.now() - t0) / 1000);
+      msg.textContent = st === 'queued' ? `排隊等待顯卡中…（AI 正在做別的工作，已等 ${sec} 秒）` : stage === 'convert' ? `ffmpeg 轉換錄音格式中…（已經過 ${sec} 秒）` : `轉文字中… ${p}%（已經過 ${sec} 秒；第一次使用要先載入模型）`;
+    });
     REC.data.tr.segs = res.segs.map(s => ({ id: rid(), type: 'u', t: s.t, spk: '', spkAi: false, orig: s.text, text: s.text, prop: null }));
     defaultTitle(name.replace(/\.[^.]+$/, '')); touch(); renderTr();
     bar.value = 100; msg.textContent = `完成，用了 ${Math.round((Date.now() - t0) / 1000)} 秒。接著標說話者、整理口語、加補註。Whisper 偶爾會漏掉一兩句，請對照錄音。`;
@@ -545,9 +644,16 @@ function nextCode(role) {
 function ruleList(r) {
   const out = [];
   if (r.email) out.push([/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '［EMAIL］']);
-  if (r.nid) out.push([/\b[A-Z][12]\d{8}\b/g, '［身分證］']);
+  if (r.nid) out.push([/(?<![A-Za-z0-9])[A-Za-z][1289]\d{8}(?![A-Za-z0-9])/g, '［身分證］']);   // 含小寫、外來人口新式統一證號
+  if (r.cls) {   // 班級、座號的常見寫法：805 座號12、八年五班、8年5班、805班、座號 12
+    out.push([/(?<!\d)[1-9]\d{2}\s*班?\s*[,，、]?\s*座號\s*[:：]?\s*\d{1,2}\s*號?/g, '［班級座號］']);
+    out.push([/[一二三四五六七八九\d]{1,2}\s*年\s*[一二三四五六七八九十\d]{1,2}\s*班(?:\s*\d{1,2}\s*號)?/g, '［班級］']);
+    out.push([/(?<!\d)[1-9]\d{2}\s*班/g, '［班級］']);
+    out.push([/座號\s*[:：]?\s*\d{1,2}\s*號?/g, '［座號］']);
+  }
   if (r.phone) { out.push([/(?:\+886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}/g, '［電話］']); out.push([/\(?0\d{1,2}\)?[-\s]?\d{3,4}[-\s]?\d{4}/g, '［電話］']); out.push([/分機\s*[\d一二三四五六七八九〇零]{2,5}/g, '分機［號碼］']); }
-  if (r.id) out.push([/\b\d{8,9}[A-Za-z]?\b|\b[A-Za-z]\d{7,9}\b/g, '［學號］']);
+  // 學號：8～9 碼數字（避開 20261204 這類西元日期）或英文開頭加 7～9 碼
+  if (r.id) out.push([/(?<![\dA-Za-z])(?!(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?![\dA-Za-z]))\d{8,9}[A-Za-z]?(?![\dA-Za-z])|(?<![\dA-Za-z])[A-Za-z]\d{7,9}(?![\dA-Za-z])/g, '［學號］']);
   return out;
 }
 function deidApplyText(src) {
@@ -566,11 +672,13 @@ function renderDeid() {
   let h = `<h2>代號對照表</h2><p class="muted">左欄填真實姓名、綽號、可能的錯字（用逗號分隔），右欄是要換成的代號。同一人所有寫法都填在同一列。</p>`;
   h += d.map.map((m, i) => `<div class="maprow"><input data-real="${i}" value="${esc(m.real)}" placeholder="例：陳冠宇,冠宇"><input data-code="${i}" value="${esc(m.code)}"><button class="link danger" data-mdel="${i}" title="刪除">✕</button></div>`).join('');
   h += `<div class="bar">新增：${ROLE_CODES.map(r => `<button class="link" data-addrole="${r}">${r}</button>`).join('')}</div>`;
-  h += `<h3>自動規則</h3>` + [['id', '學號'], ['phone', '電話、分機'], ['email', 'email'], ['nid', '身分證字號']].map(([k, n]) =>
+  h += `<h3>自動規則</h3>` + [['id', '學號（不含日期）'], ['cls', '班級、座號'], ['phone', '電話、分機'], ['email', 'email'], ['nid', '身分證、居留證號']].map(([k, n]) =>
     `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:12px;font-size:15px"><input type="checkbox" style="width:auto" data-rule="${k}" ${d.rules[k] ? 'checked' : ''}>${n}</label>`).join('');
   h += `<h3>AI 幫忙檢查</h3><p class="muted">AI 會列出它認為可能是個資的字串，你決定要不要加進對照表。它可能漏掉（測試時就漏了學生本人的名字），也可能抓錯，請自己再看一遍預覽。</p>
     <button id="piiBtn" ${d.src.trim() ? '' : 'disabled'}>請 AI 找可能漏掉的個資</button><div id="piiList"></div>`;
-  h += `<div class="warnbox" style="margin-top:14px">對照表會跟著這份紀錄存在這台電腦，只有你的帳號看得到。送到②③的只有替換後的文字。</div>`;
+  h += `<h3>對照表帶著走（外接碟）</h3><p class="muted">同一位學生下次晤談要沿用同一組代號，又不想把真名留在這台電腦：把對照表存到你的加密外接碟，下次再匯入。</p>
+    <div class="bar"><button id="mapOut">儲存對照表到外接碟</button><button id="mapIn">從外接碟匯入對照表</button><input type="file" id="mapFile" accept=".json" class="hidden"></div>`;
+  h += `<div class="warnbox" style="margin-top:14px">對照表會跟著這份草稿暫存在這台電腦，只有你的帳號看得到。送到②③的只有替換後的文字。</div>` + clearBoxHtml();
   $('#side').innerHTML = h;
   $('#side').querySelectorAll('[data-real]').forEach(e => e.oninput = () => { d.map[e.dataset.real].real = e.value; touch(); updPreview(); });
   $('#side').querySelectorAll('[data-code]').forEach(e => e.oninput = () => { d.map[e.dataset.code].code = e.value; touch(); updPreview(); });
@@ -578,6 +686,20 @@ function renderDeid() {
   $('#side').querySelectorAll('[data-addrole]').forEach(e => e.onclick = () => { d.map.push({ real: '', code: nextCode(e.dataset.addrole) }); touch(); renderDeid(); const ins = $('#side').querySelectorAll('[data-real]'); ins[ins.length - 1].focus(); });
   $('#side').querySelectorAll('[data-rule]').forEach(e => e.onchange = () => { d.rules[e.dataset.rule] = e.checked; touch(); updPreview(); });
   $('#piiBtn').onclick = findPii;
+  $('#mapOut').onclick = () => { if (!d.map.length) return alert('對照表是空的。'); download((REC.title || '對照表') + '.deid-map.json', JSON.stringify({ kind: 'counsel-deid-map', v: 1, map: d.map, rules: d.rules }, null, 1), 'json'); };
+  $('#mapIn').onclick = () => $('#mapFile').click();
+  $('#mapFile').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text()); if (j.kind !== 'counsel-deid-map' || !Array.isArray(j.map)) throw new Error('這不是本編輯器存的對照表檔');
+      const rows = j.map.filter(m => m && typeof m.real === 'string' && typeof m.code === 'string');
+      if (d.map.length && confirm('要「取代」目前的對照表嗎？\n按「確定」＝取代；按「取消」＝合併進目前的對照表（同一個代號的寫法會合在一起）')) d.map = [];
+      rows.forEach(m => { const row = d.map.find(x => x.code === m.code); if (row) { const set = new Set(row.real.split(/[,，]/).concat(m.real.split(/[,，]/)).map(x => x.trim()).filter(Boolean)); row.real = [...set].join(','); } else d.map.push({ real: m.real, code: m.code }); });
+      if (j.rules) Object.assign(d.rules, j.rules);
+      touch(); renderDeid(); toast(`已匯入 ${rows.length} 列`);
+    } catch (err) { alert('匯入失敗：' + err.message); }
+  };
+  bindClearBox();
   renderPiiList();
 }
 function updPreview() { $('#deidPreview').innerHTML = REC.data.deid.src.trim() ? deidApplyText(REC.data.deid.src).html : ''; }
@@ -596,14 +718,26 @@ $('#demoNotesBtn').onclick = async () => {
 };
 let PII_LEFT = null;
 async function findPii() {
-  const b = $('#piiBtn'); b.disabled = true; b.textContent = 'AI 檢查中…（約 20～60 秒）';
   try {
-    const { items } = await api('/api/pii', { text: REC.data.deid.src });
+    const { items } = await aiJob('pii', { text: REC.data.deid.src }, $('#piiBtn'), 'AI 檢查中（開思考模式，約 20～90 秒）');
     const masked = deidApplyText(REC.data.deid.src).text;
     PII_LEFT = items.filter(it => masked.includes(it.text));
     renderPiiList();
   } catch (e) { alert(e.message); }
-  b.disabled = false; b.textContent = '請 AI 找可能漏掉的個資';
+}
+// 定稿後清除原稿與對照表：只留去識別化之後的結果（②文稿、③全文與 SOAP）
+function clearBoxHtml() {
+  return `<div class="clearbox"><b>定稿後清除原稿與對照表</b><div class="muted">清掉逐字稿（①）、含真名的原始文字與代號對照表，只留去識別化後的文稿與 SOAP。和「刪除整份本機草稿」不同：這份草稿還在，只是不再有真名。</div>
+    <button class="danger" data-clearsrc>定稿後清除原稿與對照表</button></div>`;
+}
+function bindClearBox() {
+  document.querySelectorAll('[data-clearsrc]').forEach(b => b.onclick = async () => {
+    const d = REC.data;
+    if (!d.m2.draft.trim() && !d.text.trim()) return alert('還沒有去識別化後的文稿（②合併文稿或③全文），清掉原稿就什麼都不剩了。');
+    if (!confirm('確定清除？\n・①逐字稿（含時間點、說話者、補註）\n・去識別化的原始文字（含真名）\n・代號對照表\n這些清掉後無法復原。需要沿用代號的話，請先「儲存對照表到外接碟」。')) return;
+    d.tr = { segs: [] }; d.deid.src = ''; d.deid.map = []; PII_LEFT = null;
+    $('#deidSrc').value = ''; dirty = true; await save(); toast('已清除原稿與對照表'); setTab(TAB);
+  });
 }
 function renderPiiList() {
   const box = $('#piiList'); if (!box || !PII_LEFT) return;
@@ -656,9 +790,11 @@ function renderM2() {
   $('#m2Info').textContent = m2.lines.length ? `逐字稿 ${m2.lines.length} 行（已去識別化）` : '還沒有逐字稿：請在「① 去識別化」按「送到②」。';
   $('#factsBtn').disabled = !m2.lines.length;
   $('#side').innerHTML = `<h2>逐字稿（去識別化後）</h2><p class="muted">點左邊的行號標籤，這裡會標出出處。</p>` +
-    (m2.lines.map((l, i) => `<div class="tline ${/^〔補註/.test(l) ? 'nt' : ''}" id="L${i + 1}"><span class="n">${i + 1}</span>${esc(l)}</div>`).join('') || '<p class="muted">（空）</p>');
+    (m2.lines.map((l, i) => `<div class="tline ${/^〔補註/.test(l) ? 'nt' : ''}" id="L${i + 1}"><span class="n">${i + 1}</span>${esc(l)}</div>`).join('') || '<p class="muted">（空）</p>') + clearBoxHtml();
+  bindClearBox();
   renderFacts();
   renderPolish();
+  renderDraftCopy();
 }
 function renderFacts() {
   const m2 = REC.data.m2, v = $('#factsView');
@@ -722,7 +858,26 @@ $('#factsManual').onclick = () => { const m2 = REC.data.m2; if (m2.items && m2.i
 $('#factsAllOk').onclick = () => { if (!confirm('確定你已經看過每一條，也核對過出處？')) return; REC.data.m2.items.forEach(x => x.ok = true); touch(); renderFacts(); };
 $('#aTxt2').oninput = e => { REC.data.m2.A = e.target.value; touch(); };
 $('#pTxt2').oninput = e => { REC.data.m2.P = e.target.value; touch(); };
-$('#draft').oninput = e => { REC.data.m2.draft = e.target.value; touch(); };
+$('#draft').oninput = e => { REC.data.m2.draft = e.target.value; touch(); renderDraftCopySoon(); };
+// 依【】標題切段，給「複製這段」用
+function sectionsOf(t) {
+  const out = []; let cur = null;
+  t.split('\n').forEach(l => { const h = l.trim().match(/^【\s*([SOAP])[^】]*】/i); if (h) { cur = { k: h[1].toUpperCase(), head: l.trim(), lines: [] }; out.push(cur); } else if (cur) cur.lines.push(l); });
+  return out.map(x => ({ k: x.k, head: x.head, body: x.lines.join('\n').trim() }));
+}
+function copyRowHtml(secs, all) {
+  return secs.length ? '<span class="muted">貼回學校系統：</span>' + secs.map((x, i) => `<button data-cp="${i}">複製 ${x.k}</button>`).join('') + '<button data-cpall>複製全文</button>' : '';
+}
+function bindCopyRow(box, secs, all) {
+  box.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => copyText(secs[+b.dataset.cp].body, secs[+b.dataset.cp].head));
+  const a = box.querySelector('[data-cpall]'); if (a) a.onclick = () => copyText(all(), '全文');
+}
+function renderDraftCopy() {
+  const t = REC.data.m2.draft, secs = sectionsOf(t), box = $('#draftCopy');
+  box.innerHTML = copyRowHtml(secs); bindCopyRow(box, secs, () => REC.data.m2.draft);
+}
+let dcTimer = null;
+function renderDraftCopySoon() { clearTimeout(dcTimer); dcTimer = setTimeout(renderDraftCopy, 500); }
 $('#m2Demo').onclick = async () => {
   const m2 = REC.data.m2;
   if ((m2.lines.length || m2.A || m2.P) && !confirm('要用示範逐字稿取代目前②的內容嗎？')) return;
@@ -743,7 +898,7 @@ $('#composeBtn').onclick = () => {
   let t = `【S 主觀資料】\n${list('S') || '（無）'}\n\n【O 客觀資料】\n${list('O') || '（無）'}`;
   if (it.some(x => x.kind === 'T')) t += `\n（晤談中老師的主要回應）\n${list('T')}`;
   t += `\n\n【A 評估】\n${m2.A.trim() || '［待老師填寫］'}\n\n【P 計畫】\n${m2.P.trim() || '［待老師填寫］'}`;
-  m2.draft = t; m2.prop = null; $('#draft').value = t; touch(); renderPolish();
+  m2.draft = t; m2.prop = null; $('#draft').value = t; touch(); renderPolish(); renderDraftCopy();
 };
 // AI 修順語句後，標出原稿裡沒有的字詞（黃底），方便檢查有沒有多加內容
 function noveltyHtml(src, out) {
@@ -763,15 +918,21 @@ function renderPolish() {
   v.innerHTML = `<div class="cmt"><b>AI 修順後的版本</b><p class="muted" style="margin:4px 0">黃底是原稿沒有的字詞。多是連接詞；如果黃底是新的事實、評估或建議，請不要接受，或接受後自己刪掉。</p>
     <div class="diff">${noveltyHtml(m2.draft, m2.prop)}</div>
     <div class="row"><button class="primary" id="polOk">接受（取代下面的文稿）</button><button id="polNo">不用</button></div></div>`;
-  $('#polOk').onclick = () => { m2.draft = m2.prop; m2.prop = null; $('#draft').value = m2.draft; touch(); renderPolish(); };
+  $('#polOk').onclick = () => { m2.draft = m2.prop; m2.prop = null; $('#draft').value = m2.draft; touch(); renderPolish(); renderDraftCopy(); };
   $('#polNo').onclick = () => { m2.prop = null; touch(); renderPolish(); };
 }
 $('#polishBtn').onclick = async () => {
   const m2 = REC.data.m2; if (!m2.draft.trim()) return alert('請先按「合併成文稿」。');
-  try { const { text } = await aiJob('polish', { text: m2.draft }, $('#polishBtn'), 'AI 修順中（約 30～90 秒）'); m2.prop = text; touch(); renderPolish(); }
+  const secs = [...document.querySelectorAll('[data-pol]')].filter(e => e.checked).map(e => e.dataset.pol);
+  if (!secs.length) return alert('請至少勾一段要修順的段落。');
+  if (secs.some(k => k === 'A' || k === 'P') && !confirm('你勾了 A 或 P（你親寫的評估與計畫）。AI 只會修標點與銜接，但仍可能改到語氣，確定要讓 AI 動嗎？')) return;
+  try { const { text, done } = await aiJob('polish', { text: m2.draft, sections: secs }, $('#polishBtn'), 'AI 修順中（逐段處理）');
+    if (!done.length) return alert('勾選的段落都是空的，沒有可修順的內容。');
+    m2.prop = text; touch(); renderPolish(); }
   catch (e) { alert(e.message); }
 };
 $('#dlDraftBtn').onclick = () => download(REC.title + '_輔導紀錄.txt', REC.data.m2.draft);
+$('#copyRawBtn').onclick = () => copyText(REC.data.text, '全文');
 $('#draftToM3').onclick = () => {
   const t = REC.data.m2.draft; if (!t.trim()) return alert('還沒有文稿。');
   if (REC.data.text.trim() && REC.data.text !== t && !confirm('「③」已經有內容，要用這份文稿取代嗎？（原本的修改意見與 SOAP 檢視會清掉）')) return;
@@ -807,7 +968,8 @@ function renderRawSide() {
   <li>「原文」：從②送過來的文稿，或自己寫的紀錄（貼上、打字、匯入 .txt／.docx）。可以隨時直接修改。</li>
   <li>「SOAP 檢視」：AI 把每一句標上 S／O／A／P，不改寫也不新增句子。文稿裡已經有【S】【O】【A】【P】段落時，會照你的段落分，並標出 AI 覺得放錯段的句子（例如寫在 O 裡、其實是推論）。</li>
   <li>「意見修改」：選取一段文字、寫下想怎麼改，AI 只改那一段，並標出改了哪些字；你按「接受」才會改進全文。</li></ol>
-  <div class="warnbox">自己寫的紀錄如果有真名，請先到「① 去識別化」處理，再送到這裡。</div>`;
+  <div class="warnbox">自己寫的紀錄如果有真名，請先到「① 去識別化」處理，再送到這裡。</div>` + clearBoxHtml();
+  bindClearBox();
 }
 
 // ---------- ③ 意見修改 ----------
@@ -918,12 +1080,27 @@ function diffHtml(a, b) {
 
 // ---------- ③ SOAP 歸類 ----------
 // 切句；文稿有【S】【O】【A】【P】標題時，記下每句原本放在哪一段
+// 一行切成句子；「」『』裡的句號、問號不切，學生原話保持完整
+function splitLine(line) {
+  const out = []; let buf = '', depth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i]; buf += c;
+    if (c === '「' || c === '『') depth++;
+    else if ((c === '」' || c === '』') && depth > 0) depth--;
+    if (depth === 0 && /[。！？!?]/.test(c)) {
+      while (i + 1 < line.length && /[。！？!?」』）)]/.test(line[i + 1])) buf += line[++i];
+      out.push(buf); buf = '';
+    }
+  }
+  if (buf.trim()) out.push(buf);
+  return out;
+}
 function splitSentences(t) {
   const out = []; let cur = null;
   t.split('\n').forEach(line => {
     const h = line.trim().match(/^【\s*([SOAP])\b/i);
     if (h) { cur = h[1].toUpperCase(); return; }
-    (line.match(/[^。！？!?]+[。！？!?」』）)]*|[。！？!?]+/g) || []).forEach(s => { s = s.trim().replace(/^・\s*/, ''); if (s && !/^［待老師填寫］$|^（無）$|^（晤談中老師的主要回應）$/.test(s)) out.push({ text: s, hdr: cur }); });
+    splitLine(line).forEach(s => { s = s.trim().replace(/^・\s*/, ''); if (s && !/^［待老師填寫］$|^（無）$|^（晤談中老師的主要回應）$/.test(s)) out.push({ text: s, hdr: cur }); });
   });
   return out;
 }
@@ -937,15 +1114,21 @@ function renderSoap() {
   if (sp) {
     const unconf = sp.sents.filter(s => !s.removed && s.src === 'ai' && !s.ok).length;
     side += `<p>${unconf ? `<b style="color:#8a4b00">還有 ${unconf} 句 AI 分類未確認</b>` : '<b style="color:#1d6b3a">全部句子都已確認</b>'}</p>
-      <div class="bar"><button id="soapAllOk">把目前顯示的分類全部確認</button><button id="soapExport">下載 SOAP 定稿</button></div>`;
+      <div class="bar"><button id="soapAllOk">把目前顯示的分類全部確認</button><button id="soapExport">存成 SOAP 定稿檔</button></div>
+      <div class="copyrow" id="soapCopy"></div>`;
     if (sp.stale) side += `<div class="warnbox">全文在歸類後有改過，下面的句子可能和全文不一致。可以重新請 AI 標記（你的確認會清掉）。</div>`;
   }
-  $('#side').innerHTML = side;
+  $('#side').innerHTML = side + clearBoxHtml();
+  bindClearBox();
   $('#soapAi').onclick = soapAi;
   $('#soapManual').onclick = () => { if (sp && !confirm('要清掉目前的歸類、重新開始嗎？')) return; REC.data.soap = { sents: splitSentences(REC.data.text).map(x => ({ id: rid(), text: x.text, label: x.hdr || 'X', src: 'ai', ok: false })) }; touch(); renderSoap(); };
   if (sp) {
     $('#soapAllOk').onclick = () => { if (!confirm('確定你已經看過每一句的分類？')) return; sp.sents.forEach(s => s.ok = true); touch(); renderSoap(); };
-    $('#soapExport').onclick = exportSoap;
+    $('#soapExport').onclick = () => exportSoap('file');
+    const box = $('#soapCopy');
+    box.innerHTML = '<span class="muted">貼回學校系統：</span>' + ['S', 'O', 'A', 'P'].map(L => `<button data-scp="${L}">複製 ${L}</button>`).join('') + '<button data-scpall>複製全文</button>';
+    box.querySelectorAll('[data-scp]').forEach(b => b.onclick = () => copyText(soapBody(b.dataset.scp), LABELS[b.dataset.scp]));
+    box.querySelector('[data-scpall]').onclick = () => exportSoap('copy');
   }
   if (!sp) { $('#soapView').innerHTML = '<p class="muted">還沒有歸類。按右邊的按鈕開始。</p>'; return; }
   let h = '';
@@ -981,25 +1164,37 @@ function renderSoap() {
 async function soapAi() {
   if (REC.data.soap && !confirm('重新標記會清掉目前的歸類與確認，確定嗎？')) return;
   const sents = splitSentences(REC.data.text); if (!sents.length) return;
-  const b = $('#soapAi'); b.disabled = true; b.textContent = `AI 標記中…（${sents.length} 句，約 20～90 秒）`;
   try {
-    const r = await api('/api/soap', { sentences: sents.map(x => x.text) });
+    const r = await aiJob('soap', { sentences: sents.map(x => x.text) }, $('#soapAi'), `AI 標記中（${sents.length} 句，每 20 句一批）`);
     REC.data.soap = { sents: sents.map((x, i) => ({ id: rid(), text: x.text, hdr: x.hdr, ai: r.labels[i], label: x.hdr || r.labels[i], src: 'ai', ok: false })) };
     touch();
+    if (r.failed) alert(`有 ${r.failed} 句 AI 沒能分類，先放在「未歸類」，請自己分類。`);
   } catch (e) { alert(e.message); }
   renderSoap();
 }
-function exportSoap() {
+function soapBody(L) {
+  const rows = REC.data.soap.sents.filter(s => s.label === L && !s.removed);
+  return rows.length ? rows.map(s => '・' + s.text + (s.src === 'ai' && !s.ok ? '（AI 分類，未確認）' : '')).join('\n') : '（無）';
+}
+// 存檔或複製全文；「未歸類」的句子不能默默消失，要老師決定放哪裡
+function exportSoap(mode) {
   const sp = REC.data.soap, unconf = sp.sents.filter(s => !s.removed && s.src === 'ai' && !s.ok).length;
-  if (unconf && !confirm(`還有 ${unconf} 句 AI 分類沒有確認。仍要下載嗎？（檔案裡會標註未確認）`)) return;
-  let t = REC.title + '\n\n';
-  ['S', 'O', 'A', 'P'].forEach(L => {
-    t += `【${LABELS[L]}】\n`;
-    const rows = sp.sents.filter(s => s.label === L && !s.removed);
-    t += rows.length ? rows.map(s => '・' + s.text + (s.src === 'ai' && !s.ok ? '（AI 分類，未確認）' : '')).join('\n') : '（無）';
-    t += '\n\n';
-  });
-  download(REC.title + '_SOAP.txt', t);
+  if (unconf && !confirm(`還有 ${unconf} 句 AI 分類沒有確認。仍要${mode === 'copy' ? '複製' : '存檔'}嗎？（會標註未確認）`)) return;
+  const xs = sp.sents.filter(s => s.label === 'X' && !s.removed);
+  const finish = where => {
+    closeModal();
+    const xt = xs.map(s => s.text).join('\n');
+    let t = REC.title + '\n\n';
+    if (where === 'top') t += xt + '\n\n';
+    ['S', 'O', 'A', 'P'].forEach(L => { t += `【${LABELS[L]}】\n${soapBody(L)}\n\n`; });
+    if (where === 'end') t += `（未歸類）\n${xt}\n`;
+    mode === 'copy' ? copyText(t.trim(), '全文') : download(REC.title + '_SOAP.txt', t);
+  };
+  if (!xs.length) return finish('none');
+  modal(`<h2>有 ${xs.length} 句「未歸類」</h2><p class="muted">這些句子不在 S、O、A、P 裡（例如日期、節次、個案頭段）。要怎麼處理？</p>
+    <div class="preview" style="max-height:30vh">${xs.map(s => esc(s.text)).join('<br>')}</div>
+    <div class="bar" style="margin-top:10px"><button class="primary" data-xw="top">附在文首</button><button data-xw="end">附在文末</button><button data-xw="skip">確認略過這些句子</button><button data-xw="cancel">取消</button></div>`);
+  $('#modalBox').querySelectorAll('[data-xw]').forEach(b => b.onclick = () => b.dataset.xw === 'cancel' ? closeModal() : finish(b.dataset.xw));
 }
 
 // ---------- 帳號 ----------
@@ -1017,7 +1212,16 @@ $('#usersBtn').onclick = async () => {
     <input id="uName" placeholder="姓名或代號"><input id="uPw" type="password" placeholder="初始密碼（至少 8 個字元）" style="margin-top:6px">
     <label class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="uAdmin" style="width:auto">也是管理者</label>
     <div class="bar" style="margin-top:10px"><button class="primary" id="uAdd">新增</button><button id="uClose">關閉</button></div><div class="err" id="uErr"></div>
-    <p class="muted">刪除帳號不會刪掉他的紀錄檔；紀錄仍留在這台電腦的 data 資料夾。</p>`);
+    <p class="muted">刪除帳號不會刪掉他的紀錄檔；紀錄仍留在這台電腦的 data 資料夾，到期後自動清除。</p>
+    <h3 style="font-size:16px;margin:16px 0 4px">草稿保留天數</h3>
+    <p class="muted" style="margin:0">所有帳號的草稿，超過這個天數沒修改就從這台電腦清除（丟進 trash 的也一樣）。1～30 天。</p>
+    <div class="bar"><input id="cDays" type="number" min="1" max="30" style="width:90px" value="${ME.retain_days}"><span>天</span><button id="cSave">儲存</button></div>`);
+  $('#cSave').onclick = async () => {
+    const d = parseInt($('#cDays').value, 10);
+    if (!(d >= 1 && d <= 30)) return alert('請填 1～30。');
+    if (!confirm(`改成 ${d} 天？超過 ${d} 天沒修改的草稿會立刻被清除，無法復原。`)) return;
+    try { const r = await api('/api/config', { retain_days: d }); ME.retain_days = d; $('#retainTxt').textContent = d; alert('已儲存' + (r.removed ? `，清除了 ${r.removed} 份過期草稿` : '')); await refreshList(REC && REC.id); } catch (e) { alert(e.message); }
+  };
   $('#uAdd').onclick = async () => { try { await api('/api/users/add', { name: $('#uName').value, password: $('#uPw').value, admin: $('#uAdmin').checked }); $('#usersBtn').click(); } catch (e) { $('#uErr').textContent = e.message; } };
   $('#uClose').onclick = closeModal;
   $('#modalBox').querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => { const p = prompt('替「' + b.dataset.reset + '」設定新密碼（至少 8 個字元）'); if (!p) return; try { await api('/api/users/reset', { name: b.dataset.reset, password: p }); alert('已重設'); } catch (e) { alert(e.message); } });
