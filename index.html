@@ -322,7 +322,7 @@ async function openRec(id) {
   const d = Object.assign(blankData(), r.data);
   if (r.data.transcript && !(r.data.tr && r.data.tr.segs.length)) d.tr = { segs: parseTranscript(r.data.transcript) };   // 舊版紀錄
   delete d.transcript;
-  REC = { id: r.id, title: r.title, data: d }; dirty = false; loadUI();
+  REC = { id: r.id, title: r.title, data: d }; dirty = false; loadUI(); $('#recSel').value = r.id;
   setTab(d.text ? 'refine' : d.m2.lines.length ? 'm2' : d.deid.src ? 'deid' : 'tr');
 }
 function loadUI() {
