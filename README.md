@@ -10,6 +10,8 @@
 
 ## 說明文件
 
+網頁版：[概念與做法（一頁看懂）](https://gtyulin-htmlvault.web.app/counsel-local-ai/)、[系統說明全文](https://gtyulin-htmlvault.web.app/counsel-local-ai/manual/)
+
 | 文件 | 內容 |
 |---|---|
 | [01 原理與解決方案](docs/01_原理與解決方案.md) | 想解決的問題、設計原則、系統架構、如何選擇小模型 |
@@ -56,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File .\check.ps1
 
 ## 授權與元件
 
-- 本程式碼授權：［待定］
+- 本程式碼授權：MIT（見 `LICENSE`）
 - 使用的開源元件各有授權，由使用者自行下載：
   - Gemma 4（Apache 2.0）
   - Ollama
