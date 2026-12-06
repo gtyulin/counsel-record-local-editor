@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>輔導紀錄本機編輯器</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --paper: #fff; --ink: #222; --muted: #6b6b6b; --line: #e2dfd6;
+    --accent: #1f5f8b; --accent-soft: #e6f0f7; --mark: #fde68a; --danger: #b42318; --ok: #1d6b3a; --ok-soft: #e7f4ec;
+    --S: #dbeafe; --O: #dcfce7; --A: #fef3c7; --P: #fce7f3; --X: #eeeeee; --code: #e0e7ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 16px/1.75 "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif; }
+  button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid var(--line); background: #fff; padding: 5px 12px; color: var(--ink); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { color: var(--danger); }
+  button.link { border: none; background: none; color: var(--accent); padding: 2px 4px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, textarea, select { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; background: #fff; }
+  textarea { resize: vertical; line-height: 1.8; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .err { color: var(--danger); font-size: 14px; min-height: 1.4em; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .card { max-width: 420px; margin: 10vh auto; background: var(--paper); padding: 28px; border-radius: 10px; border: 1px solid var(--line); }
+  .card h1 { font-size: 20px; margin: 0 0 6px; }
+  .card label { display: block; margin-top: 12px; font-size: 14px; color: var(--muted); }
+  .card button { width: 100%; margin-top: 16px; }
+
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 14px; background: var(--paper); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; }
+  header select, header input { width: auto; }
+  #title { min-width: 200px; flex: 1 1 200px; }
+  .spacer { flex: 1; }
+  .pill { font-size: 13px; padding: 2px 8px; border-radius: 10px; }
+  .pill.on { background: var(--ok-soft); color: var(--ok); }
+  .pill.off { background: #fdecea; color: var(--danger); }
+  #banner { background: #fff4e5; color: #8a4b00; padding: 6px 16px; font-size: 14px; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; gap: 4px; padding: 8px 14px 0; background: var(--bg); flex-wrap: wrap; }
+  .tabs button { border-bottom: none; border-radius: 8px 8px 0 0; }
+  .tabs button.on { background: var(--paper); font-weight: 700; color: var(--accent); }
+  .subtabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .subtabs button.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; border-color: var(--accent); }
+  main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--line); }
+  #doc { flex: 1 1 62%; overflow-y: auto; padding: 20px 28px 80px; }
+  .paper { max-width: 800px; margin: 0 auto; background: var(--paper); padding: 24px 32px; border: 1px solid var(--line); border-radius: 8px; }
+  .paper h2 { font-size: 18px; margin: 0 0 10px; }
+  #side { flex: 0 0 400px; border-left: 1px solid var(--line); background: var(--paper); overflow-y: auto; padding: 14px; }
+  #side h2 { font-size: 16px; margin: 0 0 8px; }
+  #side h3 { font-size: 15px; margin: 14px 0 6px; }
+  progress { width: 100%; height: 14px; }
+
+  #view { white-space: pre-wrap; }
+  mark { background: var(--mark); cursor: pointer; border-radius: 2px; }
+  .codeHi { background: var(--code); border-radius: 3px; padding: 0 2px; }
+  .preview { white-space: pre-wrap; background: #faf9f6; border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin-top: 8px; max-height: 50vh; overflow-y: auto; }
+  #selBar { position: fixed; z-index: 20; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 4px; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+
+  .cmt { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  .cmt.done { opacity: .6; }
+  .cmt .q { font-size: 14px; color: var(--muted); border-left: 3px solid var(--mark); padding-left: 8px; margin-bottom: 6px; white-space: pre-wrap; }
+  .cmt .note { white-space: pre-wrap; }
+  .cmt .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .diff { background: #faf9f6; border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 8px; white-space: pre-wrap; font-size: 15px; }
+  .diff del { background: #fde2e1; color: #8a1c13; }
+  .diff ins { background: #d9f2df; color: #14532d; text-decoration: none; }
+  .warnbox { background: #fff4e5; color: #8a4b00; border-radius: 6px; padding: 6px 8px; font-size: 14px; margin-top: 6px; }
+  .okbox { background: var(--ok-soft); color: var(--ok); border-radius: 6px; padding: 6px 8px; font-size: 14px; margin-top: 6px; }
+
+  .maprow { display: grid; grid-template-columns: 1fr 110px 28px; gap: 6px; margin-bottom: 6px; align-items: center; }
+  .maprow input { padding: 4px 6px; font-size: 15px; }
+  .cand { display: flex; gap: 6px; align-items: center; padding: 4px 6px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .cand .t { flex: 1; }
+  .cand .ty { font-size: 12px; color: var(--muted); }
+
+  .sgroup { margin-bottom: 18px; }
+  .sgroup h3 { font-size: 16px; margin: 0 0 6px; display: flex; gap: 8px; align-items: center; }
+  .sent { display: flex; gap: 8px; align-items: flex-start; padding: 6px 8px; border-radius: 6px; margin-bottom: 4px; }
+  .sent .txt { flex: 1; white-space: pre-wrap; }
+  .sent select { width: 62px; padding: 2px 4px; }
+  .badge { font-size: 12px; padding: 0 6px; border-radius: 8px; white-space: nowrap; }
+  .badge.ai { background: #fff4e5; color: #8a4b00; }
+  .badge.me { background: var(--ok-soft); color: var(--ok); }
+  .empty { color: var(--danger); font-size: 14px; padding: 4px 8px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 30; }
+  .modal .box { background: #fff; border-radius: 10px; padding: 20px; width: min(520px, 94vw); max-height: 88vh; overflow-y: auto; }
+  .modal .box h2 { margin: 0 0 10px; font-size: 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 4px; }
+  .seg { display: grid; grid-template-columns: 54px 78px 1fr; gap: 6px; align-items: start; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  .seg .ts { font-size: 12px; padding: 1px 4px; color: var(--muted); }
+  .seg select { padding: 2px 4px; font-size: 14px; }
+  .seg .txt { white-space: pre-wrap; outline: none; padding: 2px 4px; border-radius: 4px; min-height: 1.6em; }
+  .seg .txt:focus { background: #fffbe8; }
+  .seg .tools { grid-column: 3; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .seg .tools button { font-size: 13px; padding: 0 6px; }
+  .seg.spkT { background: #f3f8fc; } .seg.spkS { background: #fff; } .seg.spkX { background: #fafafa; }
+  .seg.unl { background: #fff7ed; }
+  .seg.note { grid-template-columns: 1fr 28px; background: #f5f3ff; }
+  .seg.note .lab { color: #5b21b6; font-size: 13px; }
+  .seg.note .txt { color: #4c1d95; font-style: italic; }
+  .seg .diff { grid-column: 3; margin-top: 2px; }
+  #player { width: 100%; margin: 6px 0; }
+  .fact { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 6px 8px; border-radius: 6px; margin-bottom: 4px; }
+  .fact .txt { white-space: pre-wrap; outline: none; }
+  .fact .txt:focus { background: #fffbe8; }
+  .fact .meta { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .chip { font-size: 12px; padding: 0 6px; border-radius: 8px; background: #fff; border: 1px solid var(--line); cursor: pointer; }
+  .tline { font-size: 14px; padding: 2px 4px; border-radius: 4px; white-space: pre-wrap; }
+  .tline .n { color: var(--muted); font-size: 12px; margin-right: 4px; }
+  .tline.hl { background: var(--mark); }
+  .tline.nt { color: #5b21b6; }
+  h3.sec { font-size: 16px; margin: 18px 0 6px; display: flex; gap: 8px; align-items: center; }
+  ins.new { background: #fde68a; text-decoration: none; }
+</style>
+</head>
+<body>
+
+<div id="login" class="card hidden">
+  <h1 id="loginTitle">輔導紀錄本機編輯器</h1>
+  <p class="muted" id="loginHint">請輸入帳號密碼。</p>
+  <label>帳號（姓名或代號）</label><input id="lName" autocomplete="username">
+  <label>密碼</label><input id="lPw" type="password" autocomplete="current-password">
+  <div id="pw2wrap" class="hidden"><label>再輸入一次密碼</label><input id="lPw2" type="password" autocomplete="new-password"></div>
+  <button class="primary" id="lBtn">登入</button>
+  <div class="err" id="lErr"></div>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <h1>輔導紀錄本機編輯器</h1>
+    <select id="recSel" title="我的紀錄"></select>
+    <button id="newBtn">新紀錄</button>
+    <input id="title" placeholder="紀錄標題（請勿寫學生真名）">
+    <span class="muted" id="saveState"></span>
+    <span class="spacer"></span>
+    <span id="aiState" class="pill">檢查中</span>
+    <span class="muted" id="who"></span>
+    <button class="link" id="usersBtn">帳號管理</button>
+    <button class="link" id="pwBtn">改密碼</button>
+    <button class="link" id="outBtn">登出</button>
+  </header>
+  <div id="banner">所有處理都在這台電腦完成，不連外部網路。AI 的轉寫、整理、分類都可能出錯，每一處都要老師確認後才算數。</div>
+  <div class="tabs">
+    <button data-tab="tr">① 逐字稿</button>
+    <button data-tab="deid">　└ 去識別化</button>
+    <button data-tab="m2">② 逐字稿轉成輔導紀錄</button>
+    <button data-tab="refine">③ 輔導紀錄檢視與修正</button>
+  </div>
+  <main>
+    <div id="doc">
+      <!-- ① 逐字稿 -->
+      <div class="paper" id="pTr">
+        <h2>① 逐字稿</h2>
+        <div class="bar">
+          <button class="primary" id="audioBtn">選擇錄音檔轉逐字稿</button><input type="file" id="audioIn" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.flac" class="hidden">
+          <button id="demoAudioBtn">用示範錄音試試</button>
+          <button id="pasteBtn">貼上現成逐字稿</button>
+          <button id="demoTrBtn">載入示範逐字稿（已標說話者與補註）</button>
+        </div>
+        <div id="recProg" class="hidden"><progress id="recBar" max="100" value="0"></progress><div class="muted" id="recMsg"></div></div>
+        <div class="bar"><span class="muted" id="audioName"></span><button class="link" id="playOnlyBtn">載入錄音（只播放、對照用）</button><input type="file" id="playIn" accept="audio/*,.m4a,.mp3,.wav,.aac,.ogg,.flac" class="hidden"></div>
+        <audio id="player" controls class="hidden"></audio>
+        <div class="bar" style="border-top:1px solid var(--line);padding-top:10px">
+          <button id="spkBtn">AI 猜說話者</button>
+          <button id="cleanBtn">AI 口語整理</button>
+          <button id="cleanAllOk" class="hidden">全部接受整理</button>
+          <button id="cleanAllNo" class="hidden">全部不用</button>
+        </div>
+        <div id="segList"></div>
+        <div class="bar" style="margin-top:12px">
+          <button class="primary" id="toDeidBtn">下一步：去識別化</button>
+          <button id="dlTransBtn">下載逐字稿</button>
+          <button class="danger" id="delBtn">刪除這份紀錄</button>
+        </div>
+      </div>
+      <!-- ① 去識別化 -->
+      <div class="paper hidden" id="pDeid">
+        <h2>去識別化</h2>
+        <div class="bar">
+          <button id="deidFromRec">從①逐字稿帶入</button>
+          <button id="deidImport">匯入 .txt／.docx</button><input type="file" id="deidFile" accept=".txt,.docx" class="hidden">
+          <button id="demoNotesBtn">載入示範速記（自己寫的紀錄）</button>
+        </div>
+        <label class="muted">原始文字（含真實姓名，可直接修改）</label>
+        <textarea id="deidSrc" style="min-height:28vh" placeholder="從①帶入逐字稿；自己寫的紀錄有真名，也可以貼在這裡處理。"></textarea>
+        <div class="bar" style="margin-top:12px"><b>替換後預覽</b><span class="muted">藍底是已換成代號的地方</span></div>
+        <div class="preview" id="deidPreview"></div>
+        <div class="bar" style="margin-top:12px">
+          <button class="primary" id="deidToM2">逐字稿 → 送到「② 轉成輔導紀錄」</button>
+          <button id="deidToM3">自己寫的紀錄 → 送到「③ 檢視與修正」</button>
+          <button id="deidDl">下載去識別化文字</button>
+        </div>
+      </div>
+      <!-- ② -->
+      <div class="paper hidden" id="pM2">
+        <h2>② 逐字稿轉成輔導紀錄</h2>
+        <div class="bar">
+          <button id="m2Demo">載入示範（已去識別化的逐字稿）</button>
+          <span class="muted" id="m2Info"></span>
+        </div>
+        <h3 class="sec">1. 整理逐字稿裡的事實</h3>
+        <p class="muted" style="margin-top:0">逐字稿裡只有事實：學生說了什麼（S）、學生當場的反應（O）、老師當時的回應。AI 只整理這三類，每一條都附上出處（右邊逐字稿的行號）。</p>
+        <div class="bar"><button class="primary" id="factsBtn">請 AI 整理事實</button><button id="factsManual">不用 AI，自己整理</button><button id="factsAllOk" class="hidden">全部確認</button></div>
+        <div id="factsView"></div>
+        <h3 class="sec">2. 評估（A）　<span class="badge me">只由老師填寫</span></h3>
+        <textarea id="aTxt2" style="min-height:110px" placeholder="看完上面的事實後，你的評估、推論與判斷。這一欄 AI 不會代寫。"></textarea>
+        <h3 class="sec">3. 計畫（P）　<span class="badge me">只由老師填寫</span></h3>
+        <textarea id="pTxt2" style="min-height:90px" placeholder="後續處置、約定、聯繫、轉介。這一欄 AI 不會代寫。"></textarea>
+        <h3 class="sec">4. 合併成文稿</h3>
+        <div class="bar"><button class="primary" id="composeBtn">合併成文稿</button><button id="polishBtn">請 AI 修順語句（可不用）</button></div>
+        <div id="polishView"></div>
+        <textarea id="draft" style="min-height:40vh" placeholder="按「合併成文稿」後，S、O、A、P 會照固定格式排在這裡，可以直接修改。"></textarea>
+        <div class="bar" style="margin-top:10px"><button class="primary" id="draftToM3">送到「③ 檢視與修正」</button><button id="dlDraftBtn">下載文稿</button></div>
+      </div>
+      <!-- ③ -->
+      <div class="paper hidden" id="pRefine">
+        <div class="subtabs">
+          <button data-sub="raw">原文</button><button data-sub="cmt">意見修改</button><button data-sub="soap">SOAP 檢視</button>
+        </div>
+        <div id="sRaw">
+          <div class="bar">
+            <button id="importBtn">匯入 .txt／.docx</button><input type="file" id="fileIn" accept=".txt,.docx" class="hidden">
+            <button id="demoRefineBtn">載入示範紀錄</button>
+            <button id="dlRawBtn">下載目前全文</button>
+          </div>
+          <textarea id="rawText" style="min-height:58vh" placeholder="從②送過來，或貼上、打字、匯入自己寫的輔導紀錄。"></textarea>
+        </div>
+        <div id="sCmt" class="hidden"><div id="view"></div></div>
+        <div id="sSoap" class="hidden"><div id="soapView"></div></div>
+      </div>
+    </div>
+    <aside id="side"></aside>
+  </main>
+</div>
+<div id="selBar" class="hidden"><button class="primary" id="addCmtBtn">＋對這段加意見</button></div>
+<div id="modal" class="modal hidden"><div class="box" id="modalBox"></div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LABELS = { S: 'S 主觀資料', O: 'O 客觀資料', A: 'A 評估', P: 'P 計畫', X: '未歸類' };
+let ME = null, REC = null, TAB = 'tr', SUB = 'raw', dirty = false, saveTimer = null, AUDIO_URL = null;
+
+async function api(path, body, raw) {
+  const opt = body === undefined ? {} : raw ? { method: 'POST', body } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({ error: '伺服器沒有回應' }));
+  if (r.status === 401 && !path.startsWith('/api/login')) { alert('已登出（閒置太久），請重新登入。'); location.reload(); throw new Error('登出'); }
+  if (j && j.error) throw new Error(j.error);
+  return j;
+}
+// 長時間的工作（轉寫、AI 逐段處理）：送出後每 1.5 秒問一次進度
+async function waitJob(job, onProg) {
+  while (true) {
+    await new Promise(r => setTimeout(r, 1500));
+    const j = await api('/api/job?id=' + job);
+    if (j.state === 'running') { onProg && onProg(j.progress || 0); continue; }
+    if (j.state === 'error') throw new Error(j.error);
+    return j.result;
+  }
+}
+async function aiJob(kind, body, btn, label) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label + '…';
+  try { const { job } = await api('/api/ai/' + kind, body); return await waitJob(job, p => btn.textContent = `${label}… ${p}%`); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+
+// ---------- 登入 ----------
+async function boot() {
+  const st = await api('/api/status');
+  if (st.setup) {
+    $('#loginTitle').textContent = '第一次使用：建立管理者';
+    $('#loginHint').textContent = '這個帳號可以替其他輔導老師開帳號。密碼至少 8 個字元，請自己記好，忘記無法找回。';
+    $('#pw2wrap').classList.remove('hidden'); $('#lBtn').textContent = '建立管理者';
+  }
+  if (!st.user) { $('#login').classList.remove('hidden'); $('#lName').focus(); return; }
+  ME = st; $('#app').classList.remove('hidden');
+  $('#who').textContent = st.user + (st.admin ? '（管理者）' : '');
+  $('#usersBtn').classList.toggle('hidden', !st.admin);
+  setState(st); setInterval(async () => { try { setState(await api('/api/status')); } catch (e) {} }, 30000);
+  await refreshList(); const first = $('#recSel').value; first ? await openRec(first) : newRec();
+}
+function setState(st) {
+  ME = Object.assign(ME || {}, st);
+  const e = $('#aiState'); e.className = 'pill ' + (st.ollama ? 'on' : 'off');
+  e.textContent = (st.ollama ? 'AI 可用' : 'AI 未啟動') + '｜' + (st.whisper ? '語音轉寫可用' : '未裝語音轉寫');
+}
+$('#lBtn').onclick = async () => {
+  $('#lErr').textContent = '';
+  const name = $('#lName').value.trim(), pw = $('#lPw').value;
+  try {
+    if (!$('#pw2wrap').classList.contains('hidden')) {
+      if (pw !== $('#lPw2').value) throw new Error('兩次輸入的密碼不一樣');
+      await api('/api/setup', { name, password: pw });
+    }
+    await api('/api/login', { name, password: pw }); location.reload();
+  } catch (e) { $('#lErr').textContent = e.message; }
+};
+$('#lPw').onkeydown = e => { if (e.key === 'Enter' && $('#pw2wrap').classList.contains('hidden')) $('#lBtn').click(); };
+$('#outBtn').onclick = async () => { await save(); await api('/api/logout', {}); location.reload(); };
+
+// ---------- 紀錄存取 ----------
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function blankData() {
+  return { tr: { segs: [] }, deid: { src: '', map: [], rules: { id: true, phone: true, email: true, nid: true } },
+           m2: { lines: [], items: null, A: '', P: '', draft: '', prop: null }, text: '', comments: [], soap: null };
+}
+async function refreshList(sel) {
+  const list = await api('/api/records');
+  $('#recSel').innerHTML = list.length ? list.map(r => `<option value="${r.id}">${esc(r.title || '未命名')}</option>`).join('') : '<option value="">（還沒有紀錄）</option>';
+  if (sel) $('#recSel').value = sel;
+}
+function resetAudio() { if (AUDIO_URL) URL.revokeObjectURL(AUDIO_URL); AUDIO_URL = null; $('#player').removeAttribute('src'); $('#player').classList.add('hidden'); $('#audioName').textContent = ''; }
+function newRec() { PII_LEFT = null; resetAudio(); REC = { id: null, title: '晤談紀錄 ' + today(), data: blankData() }; dirty = false; loadUI(); setTab('tr'); }
+async function openRec(id) {
+  PII_LEFT = null; resetAudio();
+  await save(); const r = await api('/api/record?id=' + id);
+  const d = Object.assign(blankData(), r.data);
+  if (r.data.transcript && !(r.data.tr && r.data.tr.segs.length)) d.tr = { segs: parseTranscript(r.data.transcript) };   // 舊版紀錄
+  delete d.transcript;
+  REC = { id: r.id, title: r.title, data: d }; dirty = false; loadUI();
+  setTab(d.text ? 'refine' : d.m2.lines.length ? 'm2' : d.deid.src ? 'deid' : 'tr');
+}
+function loadUI() {
+  const d = REC.data;
+  $('#title').value = REC.title; $('#rawText').value = d.text; $('#deidSrc').value = d.deid.src;
+  $('#aTxt2').value = d.m2.A; $('#pTxt2').value = d.m2.P; $('#draft').value = d.m2.draft;
+  $('#saveState').textContent = REC.id ? '已儲存' : '尚未儲存';
+}
+function touch() { dirty = true; $('#saveState').textContent = '未儲存…'; clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
+async function save() {
+  if (!REC || !dirty) return; dirty = false; clearTimeout(saveTimer);
+  try { const r = await api('/api/record', { id: REC.id, title: REC.title, data: REC.data }); const isNew = !REC.id; REC.id = r.id; $('#saveState').textContent = '已儲存'; if (isNew) await refreshList(REC.id); }
+  catch (e) { dirty = true; $('#saveState').textContent = '儲存失敗：' + e.message; }
+}
+$('#recSel').onchange = e => e.target.value && openRec(e.target.value);
+$('#newBtn').onclick = async () => { await save(); newRec(); };
+$('#title').oninput = e => { REC.title = e.target.value; touch(); };
+$('#delBtn').onclick = async () => {
+  if (!REC.id) return newRec();
+  if (!confirm('確定刪除「' + REC.title + '」？（會移到該帳號的 trash 資料夾，管理者可找回）')) return;
+  await api('/api/record/delete', { id: REC.id }); await refreshList(); const f = $('#recSel').value; f ? openRec(f) : newRec();
+};
+window.addEventListener('beforeunload', () => { if (dirty) save(); });
+function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/plain;charset=utf-8' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+async function readTextFile(f) {
+  if (/\.docx$/i.test(f.name)) return (await api('/api/docx', await f.arrayBuffer(), true)).text;
+  if (/\.doc$/i.test(f.name)) throw new Error('舊版 .doc 請先用 Word 另存成 .docx');
+  const buf = await f.arrayBuffer(); let t = new TextDecoder('utf-8').decode(buf);
+  if (t.includes('�')) t = new TextDecoder('big5').decode(buf);
+  return t.replace(/\r\n/g, '\n');
+}
+function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { $('#modal').classList.add('hidden'); }
+function rid() { return Math.random().toString(36).slice(2, 10); }
+function defaultTitle(t) { if (/^晤談紀錄 \d/.test(REC.title)) { REC.title = t; $('#title').value = t; } }
+
+// ---------- 分頁 ----------
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+document.querySelectorAll('.subtabs button').forEach(b => b.onclick = () => setSub(b.dataset.sub));
+function setTab(t) {
+  TAB = t; document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  [['tr', '#pTr'], ['deid', '#pDeid'], ['m2', '#pM2'], ['refine', '#pRefine']].forEach(([k, id]) => $(id).classList.toggle('hidden', t !== k));
+  $('#selBar').classList.add('hidden');
+  if (t === 'tr') renderTr(); if (t === 'deid') renderDeid(); if (t === 'm2') renderM2(); if (t === 'refine') setSub(SUB);
+}
+function setSub(s) {
+  SUB = s; document.querySelectorAll('.subtabs button').forEach(b => b.classList.toggle('on', b.dataset.sub === s));
+  $('#sRaw').classList.toggle('hidden', s !== 'raw'); $('#sCmt').classList.toggle('hidden', s !== 'cmt'); $('#sSoap').classList.toggle('hidden', s !== 'soap');
+  $('#selBar').classList.add('hidden');
+  if (s === 'raw') renderRawSide(); if (s === 'cmt') { reanchor(); renderCmt(); } if (s === 'soap') renderSoap();
+}
+
+// ---------- ① 逐字稿 ----------
+const SPK = ['老師', '學生', '其他'];
+const segs = () => REC.data.tr.segs;
+const utts = () => segs().filter(s => s.type === 'u');
+function mmss(t) { if (t == null) return ''; t = Math.floor(t); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
+function parseTranscript(text) {
+  const out = [];
+  text.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+    const n = l.match(/^[〔\[（(]\s*補註\s*[:：]?\s*(.*?)\s*[〕\]）)]$/);
+    if (n) return out.push({ id: rid(), type: 'n', text: n[1] });
+    const m = l.match(/^(老師|輔導老師|學生|其他|T|S)\s*[:：|｜]\s*(.*)$/);
+    const spk = m ? ({ T: '老師', 輔導老師: '老師', S: '學生' }[m[1]] || m[1]) : '';
+    const tx = m ? m[2] : l;
+    out.push({ id: rid(), type: 'u', t: null, spk, spkAi: false, orig: tx, text: tx, prop: null });
+  });
+  return out;
+}
+function assembled() {
+  return segs().map(s => s.type === 'n' ? `〔補註：${s.text}〕` : `${s.spk || '（未標）'}：${s.text}`).join('\n');
+}
+function renderTr() {
+  const ss = segs(), pend = ss.filter(s => s.prop != null).length, unl = utts().filter(s => !s.spk).length, aiSpk = utts().filter(s => s.spkAi).length;
+  $('#cleanAllOk').classList.toggle('hidden', !pend); $('#cleanAllNo').classList.toggle('hidden', !pend);
+  $('#segList').innerHTML = ss.length ? ss.map(segHtml).join('') : '<p class="muted">還沒有逐字稿。用上面的按鈕轉錄音、貼上現成逐字稿，或先載入示範。</p>';
+  bindSegs();
+  $('#side').innerHTML = `<h2>① 逐字稿</h2>
+    <ol class="muted" style="padding-left:1.2em">
+      <li><b>轉逐字稿</b>：在這台電腦上用 Whisper 轉，錄音不會上傳。時間約為錄音長度的 1/6～1/3。</li>
+      <li><b>標說話者</b>：Whisper 分不出誰在說話。可以請 AI 先猜，再逐行改（左邊的下拉選單）。</li>
+      <li><b>口語整理</b>：AI 刪贅字、補標點、修明顯錯字，每行都會標出改了哪裡，你接受才算數；隨時可以「還原原句」。</li>
+      <li><b>補註</b>：錄音聽不到學生的動作。在某一行按「＋補註」，寫下當時看到的反應（例如：低頭、沉默約 10 秒）。</li>
+      <li><b>去識別化</b>：最後換掉真名，再送到②。</li>
+    </ol>
+    <p>共 ${utts().length} 行話、${ss.length - utts().length} 則補註</p>
+    ${unl ? `<div class="warnbox">還有 ${unl} 行沒有標說話者。</div>` : ''}
+    ${aiSpk ? `<div class="warnbox">有 ${aiSpk} 行的說話者是 AI 猜的（橘色標記），請核對；改過就會變成你確認的。</div>` : ''}
+    ${pend ? `<div class="warnbox">有 ${pend} 行的口語整理等你決定。</div>` : ''}
+    <p class="muted">點時間可以跳到錄音那一段播放（需要先載入錄音）。</p>
+    ${ME && !ME.whisper ? '<div class="warnbox">這台電腦還沒裝 Whisper，只能貼上現成逐字稿。</div>' : ''}`;
+}
+function segHtml(s) {
+  if (s.type === 'n') return `<div class="seg note" data-id="${s.id}"><div><span class="lab">〔補註〕</span><div class="txt" contenteditable="plaintext-only" data-txt>${esc(s.text)}</div></div><button class="link danger" data-ndel title="刪除補註">✕</button></div>`;
+  const cls = s.spk === '老師' ? 'spkT' : s.spk === '學生' ? 'spkS' : s.spk ? 'spkX' : 'unl';
+  let h = `<div class="seg ${cls}" data-id="${s.id}">
+    <button class="link ts" data-ts ${s.t == null ? 'disabled' : ''}>${mmss(s.t) || '—'}</button>
+    <div><select data-spk><option value="">（未標）</option>${SPK.map(k => `<option ${k === s.spk ? 'selected' : ''}>${k}</option>`).join('')}</select>${s.spkAi ? '<div><span class="badge ai">AI 猜</span></div>' : ''}</div>
+    <div class="txt" contenteditable="plaintext-only" data-txt>${esc(s.text)}</div>`;
+  if (s.prop != null) h += `<div class="diff">${diffHtml(s.text, s.prop)}</div><div class="tools"><button class="primary" data-pok>接受整理</button><button data-pno>不用</button></div>`;
+  h += `<div class="tools"><button class="link" data-note>＋補註</button>${s.text !== s.orig ? '<button class="link" data-orig>還原原句</button>' : ''}<button class="link danger" data-del title="刪除這行">刪除這行</button></div></div>`;
+  return h;
+}
+function bindSegs() {
+  const find = el => segs().find(s => s.id === el.closest('.seg').dataset.id);
+  const L = $('#segList');
+  L.querySelectorAll('[data-txt]').forEach(e => e.oninput = () => { find(e).text = e.textContent.replace(/\n/g, ' '); touch(); });
+  L.querySelectorAll('[data-txt]').forEach(e => e.onblur = () => { const s = find(e); if (s && s.type === 'u') renderTrSoon(); });
+  L.querySelectorAll('[data-spk]').forEach(e => e.onchange = () => { const s = find(e); s.spk = e.value; s.spkAi = false; touch(); renderTr(); });
+  L.querySelectorAll('[data-ts]').forEach(e => e.onclick = () => seek(find(e).t));
+  L.querySelectorAll('[data-pok]').forEach(e => e.onclick = () => { const s = find(e); s.text = s.prop; s.prop = null; touch(); renderTr(); });
+  L.querySelectorAll('[data-pno]').forEach(e => e.onclick = () => { find(e).prop = null; touch(); renderTr(); });
+  L.querySelectorAll('[data-orig]').forEach(e => e.onclick = () => { const s = find(e); s.text = s.orig; s.prop = null; touch(); renderTr(); });
+  L.querySelectorAll('[data-del]').forEach(e => e.onclick = () => { const s = find(e); if (!confirm('刪除這一行？\n' + s.text)) return; REC.data.tr.segs = segs().filter(x => x !== s); touch(); renderTr(); });
+  L.querySelectorAll('[data-ndel]').forEach(e => e.onclick = () => { const s = find(e); REC.data.tr.segs = segs().filter(x => x !== s); touch(); renderTr(); });
+  L.querySelectorAll('[data-note]').forEach(e => e.onclick = () => {
+    const s = find(e), i = segs().indexOf(s), n = { id: rid(), type: 'n', text: '' };
+    segs().splice(i + 1, 0, n); touch(); renderTr();
+    const el = L.querySelector(`[data-id="${n.id}"] [data-txt]`); el.focus();
+  });
+  L.querySelectorAll('.seg.note [data-txt]').forEach(e => e.onblur = () => { const s = find(e); if (s && !s.text.trim()) { REC.data.tr.segs = segs().filter(x => x !== s); touch(); renderTr(); } });
+}
+let trTimer = null;
+function renderTrSoon() { clearTimeout(trTimer); trTimer = setTimeout(() => { if (TAB === 'tr' && !$('#segList').contains(document.activeElement)) renderTr(); }, 300); }
+function seek(t) {
+  if (t == null) return;
+  const p = $('#player');
+  if (!AUDIO_URL) return alert('要對照播放，請按「載入錄音（只播放、對照用）」選同一個錄音檔。只會在這個頁面播放，不會重新轉寫，也不會存起來。');
+  p.currentTime = Math.max(0, t - 0.5); p.play();
+}
+function setAudio(blob, name) { resetAudio(); AUDIO_URL = URL.createObjectURL(blob); const p = $('#player'); p.src = AUDIO_URL; p.classList.remove('hidden'); $('#audioName').textContent = '錄音：' + name; }
+$('#playOnlyBtn').onclick = () => $('#playIn').click();
+$('#playIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setAudio(f, f.name); };
+$('#audioBtn').onclick = () => $('#audioIn').click();
+$('#audioIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) transcribe(f, f.name); };
+$('#demoAudioBtn').onclick = async () => { const b = await (await fetch('/demo/demo_interview.m4a')).blob(); transcribe(b, '示範晤談錄音（虛構）.m4a'); };
+async function toWav16k(blob) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+  const ab = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close();
+  const n = ab.length, ch = ab.numberOfChannels, mono = new Float32Array(n);
+  for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, mono[i])); v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+  return { wav: new Blob([buf], { type: 'audio/wav' }), seconds: n / 16000 };
+}
+async function transcribe(blob, name) {
+  if (segs().length && !confirm('目前已經有逐字稿，要用新的錄音取代嗎？（說話者、整理、補註都會清掉）')) return;
+  const prog = $('#recProg'), bar = $('#recBar'), msg = $('#recMsg'), btns = [$('#audioBtn'), $('#demoAudioBtn')];
+  btns.forEach(b => b.disabled = true); prog.classList.remove('hidden'); bar.value = 0; setAudio(blob, name);
+  try {
+    msg.textContent = '正在瀏覽器裡轉換錄音格式…';
+    const { wav, seconds } = await toWav16k(blob);
+    msg.textContent = `錄音長度約 ${Math.round(seconds / 6) / 10} 分鐘，交給 Whisper 轉文字中…（第一次使用要先載入模型，會多等一下）`;
+    const { job } = await api('/api/transcribe', wav, true);
+    const t0 = Date.now();
+    const res = await waitJob(job, p => { bar.value = p; msg.textContent = `轉文字中… ${p}%（已經過 ${Math.round((Date.now() - t0) / 1000)} 秒）`; });
+    REC.data.tr.segs = res.segs.map(s => ({ id: rid(), type: 'u', t: s.t, spk: '', spkAi: false, orig: s.text, text: s.text, prop: null }));
+    defaultTitle(name.replace(/\.[^.]+$/, '')); touch(); renderTr();
+    bar.value = 100; msg.textContent = `完成，用了 ${Math.round((Date.now() - t0) / 1000)} 秒。接著標說話者、整理口語、加補註。Whisper 偶爾會漏掉一兩句，請對照錄音。`;
+  } catch (e) { msg.textContent = '失敗：' + e.message + '（如果是格式問題，請把錄音另存成 mp3 或 wav 再試）'; }
+  btns.forEach(b => b.disabled = false);
+}
+$('#pasteBtn').onclick = () => {
+  modal(`<h2>貼上現成逐字稿</h2><p class="muted">一行一句。開頭寫「老師：」「學生：」會自動標說話者；「〔補註：…〕」會變成補註。</p>
+    <textarea id="psTxt" style="min-height:240px"></textarea><div class="bar" style="margin-top:10px"><button class="primary" id="psOk">放進逐字稿</button><button id="psNo">取消</button></div>`);
+  $('#psOk').onclick = () => {
+    const t = $('#psTxt').value; if (!t.trim()) return;
+    if (segs().length && !confirm('要取代目前的逐字稿嗎？')) return;
+    REC.data.tr.segs = parseTranscript(t); touch(); closeModal(); renderTr();
+  };
+  $('#psNo').onclick = closeModal;
+};
+$('#demoTrBtn').onclick = async () => {
+  if (segs().length && !confirm('要用示範逐字稿取代目前的逐字稿嗎？')) return;
+  REC.data.tr.segs = parseTranscript(await (await fetch('/demo/demo_transcript.txt')).text());
+  defaultTitle('示範：國中霸凌個案第2次晤談'); touch(); renderTr();
+};
+$('#spkBtn').onclick = async () => {
+  const us = utts(); if (!us.length) return alert('還沒有逐字稿。');
+  const fixed = us.filter(s => s.spk && !s.spkAi).length;
+  if (fixed && !confirm(`你已經自己標了 ${fixed} 行，AI 只會填其他行。繼續？`)) return;
+  try {
+    const { labels } = await aiJob('speakers', { lines: us.map(s => s.text) }, $('#spkBtn'), 'AI 猜說話者中');
+    let miss = 0;
+    us.forEach((s, i) => { if (s.spk && !s.spkAi) return; if (labels[i]) { s.spk = labels[i]; s.spkAi = true; } else miss++; });
+    touch(); renderTr(); if (miss) alert(`有 ${miss} 行 AI 沒有給答案，請自己標。`);
+  } catch (e) { alert(e.message); }
+};
+$('#cleanBtn').onclick = async () => {
+  const us = utts(); if (!us.length) return alert('還沒有逐字稿。');
+  try {
+    const { lines } = await aiJob('clean', { lines: us.map(s => s.text) }, $('#cleanBtn'), 'AI 口語整理中');
+    let n = 0;
+    us.forEach((s, i) => { const v = (lines[i] || '').replace(/^(老師|學生|其他)\s*[:：]\s*/, '').trim(); if (v && v !== s.text) { s.prop = v; n++; } });
+    touch(); renderTr(); alert(n ? `AI 建議整理 ${n} 行，請逐行看過，按「接受整理」或「不用」。` : 'AI 認為不需要整理。');
+  } catch (e) { alert(e.message); }
+};
+$('#cleanAllOk').onclick = () => { if (!confirm('確定你已經看過每一行的整理？')) return; segs().forEach(s => { if (s.prop != null) { s.text = s.prop; s.prop = null; } }); touch(); renderTr(); };
+$('#cleanAllNo').onclick = () => { segs().forEach(s => s.prop = null); touch(); renderTr(); };
+$('#toDeidBtn').onclick = () => {
+  if (!segs().length) return alert('還沒有逐字稿。');
+  const unl = utts().filter(s => !s.spk).length, pend = segs().filter(s => s.prop != null).length;
+  if ((unl || pend) && !confirm(`還有 ${unl} 行沒標說話者、${pend} 行整理沒決定。仍要帶到去識別化嗎？`)) return;
+  const t = assembled();
+  if (REC.data.deid.src.trim() && REC.data.deid.src !== t && !confirm('「去識別化」已經有文字，要用目前的逐字稿取代嗎？')) return;
+  REC.data.deid.src = t; $('#deidSrc').value = t; touch(); setTab('deid');
+};
+$('#dlTransBtn').onclick = () => download(REC.title + '_逐字稿.txt', segs().map(s => s.type === 'n' ? `〔補註：${s.text}〕` : `${s.t != null ? '[' + mmss(s.t) + '] ' : ''}${s.spk || '（未標）'}：${s.text}`).join('\n'));
+
+// ---------- ① 去識別化 ----------
+const ROLE_CODES = ['學生', '導師', '教師', '家長', '主任', '同學', '學校', '其他'];
+function nextCode(role) {
+  const used = new Set(REC.data.deid.map.map(m => m.code));
+  for (let i = 0; i < 26; i++) { const c = '［' + role + String.fromCharCode(65 + i) + '］'; if (!used.has(c)) return c; }
+  return '［' + role + '］';
+}
+function ruleList(r) {
+  const out = [];
+  if (r.email) out.push([/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '［EMAIL］']);
+  if (r.nid) out.push([/\b[A-Z][12]\d{8}\b/g, '［身分證］']);
+  if (r.phone) { out.push([/(?:\+886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}/g, '［電話］']); out.push([/\(?0\d{1,2}\)?[-\s]?\d{3,4}[-\s]?\d{4}/g, '［電話］']); out.push([/分機\s*[\d一二三四五六七八九〇零]{2,5}/g, '分機［號碼］']); }
+  if (r.id) out.push([/\b\d{8,9}[A-Za-z]?\b|\b[A-Za-z]\d{7,9}\b/g, '［學號］']);
+  return out;
+}
+function deidApplyText(src) {
+  const d = REC.data.deid, pairs = [];
+  d.map.forEach(m => m.real.split(/[,，、;；]/).map(s => s.trim()).filter(Boolean).forEach(s => pairs.push([s, m.code])));
+  pairs.sort((a, b) => b[0].length - a[0].length);
+  const slots = []; let t = src;
+  const hold = code => { slots.push(code); return '\u0000' + (slots.length - 1) + '\u0001'; };
+  pairs.forEach(([s, code]) => { t = t.split(s).join(hold(code)); });
+  ruleList(d.rules).forEach(([re, code]) => { t = t.replace(re, () => hold(code)); });
+  return { text: t.replace(/\u0000(\d+)\u0001/g, (_, i) => slots[i]), html: esc(t).replace(/\u0000(\d+)\u0001/g, (_, i) => `<span class="codeHi">${esc(slots[i])}</span>`) };
+}
+function renderDeid() {
+  const d = REC.data.deid;
+  $('#deidPreview').innerHTML = d.src.trim() ? deidApplyText(d.src).html : '<span class="muted">上方有文字後，這裡會顯示替換結果。</span>';
+  let h = `<h2>代號對照表</h2><p class="muted">左欄填真實姓名、綽號、可能的錯字（用逗號分隔），右欄是要換成的代號。同一人所有寫法都填在同一列。</p>`;
+  h += d.map.map((m, i) => `<div class="maprow"><input data-real="${i}" value="${esc(m.real)}" placeholder="例：陳冠宇,冠宇"><input data-code="${i}" value="${esc(m.code)}"><button class="link danger" data-mdel="${i}" title="刪除">✕</button></div>`).join('');
+  h += `<div class="bar">新增：${ROLE_CODES.map(r => `<button class="link" data-addrole="${r}">${r}</button>`).join('')}</div>`;
+  h += `<h3>自動規則</h3>` + [['id', '學號'], ['phone', '電話、分機'], ['email', 'email'], ['nid', '身分證字號']].map(([k, n]) =>
+    `<label style="display:inline-flex;gap:4px;align-items:center;margin-right:12px;font-size:15px"><input type="checkbox" style="width:auto" data-rule="${k}" ${d.rules[k] ? 'checked' : ''}>${n}</label>`).join('');
+  h += `<h3>AI 幫忙檢查</h3><p class="muted">AI 會列出它認為可能是個資的字串，你決定要不要加進對照表。它可能漏掉（測試時就漏了學生本人的名字），也可能抓錯，請自己再看一遍預覽。</p>
+    <button id="piiBtn" ${d.src.trim() ? '' : 'disabled'}>請 AI 找可能漏掉的個資</button><div id="piiList"></div>`;
+  h += `<div class="warnbox" style="margin-top:14px">對照表會跟著這份紀錄存在這台電腦，只有你的帳號看得到。送到②③的只有替換後的文字。</div>`;
+  $('#side').innerHTML = h;
+  $('#side').querySelectorAll('[data-real]').forEach(e => e.oninput = () => { d.map[e.dataset.real].real = e.value; touch(); updPreview(); });
+  $('#side').querySelectorAll('[data-code]').forEach(e => e.oninput = () => { d.map[e.dataset.code].code = e.value; touch(); updPreview(); });
+  $('#side').querySelectorAll('[data-mdel]').forEach(e => e.onclick = () => { d.map.splice(+e.dataset.mdel, 1); touch(); renderDeid(); });
+  $('#side').querySelectorAll('[data-addrole]').forEach(e => e.onclick = () => { d.map.push({ real: '', code: nextCode(e.dataset.addrole) }); touch(); renderDeid(); const ins = $('#side').querySelectorAll('[data-real]'); ins[ins.length - 1].focus(); });
+  $('#side').querySelectorAll('[data-rule]').forEach(e => e.onchange = () => { d.rules[e.dataset.rule] = e.checked; touch(); updPreview(); });
+  $('#piiBtn').onclick = findPii;
+  renderPiiList();
+}
+function updPreview() { $('#deidPreview').innerHTML = REC.data.deid.src.trim() ? deidApplyText(REC.data.deid.src).html : ''; }
+$('#deidSrc').oninput = e => { REC.data.deid.src = e.target.value; touch(); updPreview(); };
+$('#deidFromRec').onclick = () => $('#toDeidBtn').click();
+$('#deidImport').onclick = () => $('#deidFile').click();
+$('#deidFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const t = await readTextFile(f); if (REC.data.deid.src.trim() && !confirm('要用匯入的檔案取代目前的文字嗎？')) return; REC.data.deid.src = t; $('#deidSrc').value = t; touch(); renderDeid(); }
+  catch (err) { alert(err.message); }
+};
+$('#demoNotesBtn').onclick = async () => {
+  if (REC.data.deid.src.trim() && !confirm('要用示範速記取代目前的文字嗎？')) return;
+  REC.data.deid.src = await (await fetch('/demo/demo_notes.txt')).text(); $('#deidSrc').value = REC.data.deid.src;
+  defaultTitle('示範：國中霸凌個案第2次晤談'); touch(); renderDeid();
+};
+let PII_LEFT = null;
+async function findPii() {
+  const b = $('#piiBtn'); b.disabled = true; b.textContent = 'AI 檢查中…（約 20～60 秒）';
+  try {
+    const { items } = await api('/api/pii', { text: REC.data.deid.src });
+    const masked = deidApplyText(REC.data.deid.src).text;
+    PII_LEFT = items.filter(it => masked.includes(it.text));
+    renderPiiList();
+  } catch (e) { alert(e.message); }
+  b.disabled = false; b.textContent = '請 AI 找可能漏掉的個資';
+}
+function renderPiiList() {
+  const box = $('#piiList'); if (!box || !PII_LEFT) return;
+  if (!PII_LEFT.length) { box.innerHTML = '<div class="okbox">AI 沒有找到對照表以外的個資。它也可能漏掉，請自己再看一遍預覽。</div>'; return; }
+  const codes = REC.data.deid.map.filter(m => m.code).map(m => m.code);
+  box.innerHTML = '<p class="muted">可以新增成一個人，或「併入」已有的代號（例如「吳老師」併入導師的那一列）。</p>' + PII_LEFT.map((it, i) => `<div class="cand"><span class="t">${esc(it.text)}</span><span class="ty">${esc(it.type)}</span>
+    <select data-role="${i}" style="width:120px;padding:2px">${codes.map(c => `<option value="${esc(c)}">併入 ${esc(c)}</option>`).join('')}${ROLE_CODES.map(r => `<option value="+${r}" ${guessRole(it) === r ? 'selected' : ''}>新增：${r}</option>`).join('')}</select>
+    <button class="link" data-take="${i}">加入</button><button class="link" data-skip="${i}">略過</button></div>`).join('');
+  box.querySelectorAll('[data-skip]').forEach(e => e.onclick = () => { PII_LEFT.splice(+e.dataset.skip, 1); renderPiiList(); });
+  box.querySelectorAll('[data-take]').forEach(e => e.onclick = () => {
+    const i = +e.dataset.take, it = PII_LEFT[i], v = box.querySelector(`[data-role="${i}"]`).value, map = REC.data.deid.map;
+    if (v.startsWith('+')) map.push({ real: it.text, code: nextCode(v.slice(1)) });
+    else { const row = map.find(m => m.code === v); row.real = row.real ? row.real + ',' + it.text : it.text; }
+    PII_LEFT.splice(i, 1); touch(); renderDeid();
+  });
+}
+function guessRole(it) {
+  const t = it.text, ty = it.type;
+  if (ty === '學校') return '學校'; if (/導師/.test(t)) return '導師'; if (/主任/.test(t)) return '主任'; if (/老師/.test(t)) return '教師';
+  if (/媽|爸|母|父/.test(t)) return '家長'; if (ty === '人名') return '學生'; return '其他';
+}
+$('#deidToM2').onclick = () => {
+  const src = REC.data.deid.src; if (!src.trim()) return alert('還沒有文字。');
+  const lines = deidApplyText(src).text.split('\n').map(l => l.trim()).filter(Boolean), m2 = REC.data.m2;
+  if (m2.lines.length && m2.lines.join('\n') !== lines.join('\n') && !confirm('「②」已經有逐字稿，要取代嗎？（②整理好的事實會清掉；你寫的 A、P 會保留）')) return;
+  m2.lines = lines; m2.items = null; m2.prop = null; touch(); setTab('m2');
+};
+$('#deidToM3').onclick = () => {
+  const src = REC.data.deid.src; if (!src.trim()) return alert('還沒有文字。');
+  const out = deidApplyText(src).text;
+  if (REC.data.text.trim() && REC.data.text !== out && !confirm('「③」已經有內容，要用這份去識別化文字取代嗎？（原本的修改意見與 SOAP 檢視會清掉）')) return;
+  REC.data.text = out; REC.data.comments = []; REC.data.soap = null; $('#rawText').value = out; touch(); SUB = 'raw'; setTab('refine');
+};
+$('#deidDl').onclick = () => download(REC.title + '_去識別化.txt', deidApplyText(REC.data.deid.src).text);
+
+// ---------- ② 逐字稿轉成輔導紀錄 ----------
+const KIND = { S: 'S｜學生說的事實與感受', O: 'O｜學生當場的反應', T: '老師當時的回應' };
+const KCOLOR = { S: 'var(--S)', O: 'var(--O)', T: '#f1f5f9' };
+function bigrams(t) { const s = new Set(); const c = [...t.replace(/[\s，。、；：「」『』（）()！？!?,.…〔〕［］・]/g, '')]; for (let i = 0; i + 1 < c.length; i++) s.add(c[i] + c[i + 1]); return s; }
+// 這一條的字有多少出現在它引用的原句裡（太低代表可能加了原句沒有的內容）
+function support(it) {
+  const lines = REC.data.m2.lines, src = it.refs.map(r => lines[r - 1] || '').join('');
+  if (!src) return 0;
+  const core = [...it.text.replace(/學生(表示|說|提到|自述|覺得)?|老師(說明|表示|回應|詢問|提醒|告知|約定|肯定)?|並|但|［[^］]*］/g, '').replace(/[\s，。、；：「」『』（）()！？!?,.…〔〕・]/g, '')];
+  if (core.length < 4) return 1;
+  const b = new Set([...src]); return core.filter(x => b.has(x)).length / core.length;
+}
+function renderM2() {
+  const m2 = REC.data.m2;
+  $('#m2Info').textContent = m2.lines.length ? `逐字稿 ${m2.lines.length} 行（已去識別化）` : '還沒有逐字稿：請在「① 去識別化」按「送到②」。';
+  $('#factsBtn').disabled = !m2.lines.length;
+  $('#side').innerHTML = `<h2>逐字稿（去識別化後）</h2><p class="muted">點左邊的行號標籤，這裡會標出出處。</p>` +
+    (m2.lines.map((l, i) => `<div class="tline ${/^〔補註/.test(l) ? 'nt' : ''}" id="L${i + 1}"><span class="n">${i + 1}</span>${esc(l)}</div>`).join('') || '<p class="muted">（空）</p>');
+  renderFacts();
+  renderPolish();
+}
+function renderFacts() {
+  const m2 = REC.data.m2, v = $('#factsView');
+  if (!m2.items) { v.innerHTML = ''; $('#factsAllOk').classList.add('hidden'); return; }
+  const unconf = m2.items.filter(x => !x.removed && x.src === 'ai' && !x.ok).length;
+  $('#factsAllOk').classList.toggle('hidden', !unconf);
+  let h = unconf ? `<p><b style="color:#8a4b00">還有 ${unconf} 條 AI 整理的事實沒有確認</b></p>` : '';
+  ['S', 'O', 'T'].forEach(k => {
+    const rows = m2.items.filter(x => x.kind === k && !x.removed);
+    h += `<div class="sgroup"><h3>${KIND[k]}<button class="link" data-fadd="${k}">＋增補一條</button></h3>`;
+    if (!rows.length) h += `<div class="empty">${k === 'O' ? '沒有整理到當場反應。錄音聽不到動作，可以回①加補註，或在這裡自己增補。' : '這一類目前沒有內容。'}</div>`;
+    rows.forEach(x => {
+      const sp = x.src === 'ai' && k !== 'T' ? support(x) : 1;   // 老師的回應多是摘要，不檢查
+      h += `<div class="fact" style="background:${KCOLOR[k]}" data-fid="${x.id}"><div><div class="txt" contenteditable="plaintext-only" data-ftxt>${esc(x.text)}</div>
+        ${sp < 0.6 ? '<div class="warnbox">這條和它引用的原句對不太上，可能加了原句沒有的內容，請核對。</div>' : ''}</div>
+        <div class="meta">${x.refs.map(r => `<span class="chip" data-ref="${r}">#${r}</span>`).join('')}
+        <select data-fkind style="width:56px;padding:1px">${['S', 'O', 'T'].map(q => `<option ${q === k ? 'selected' : ''}>${q}</option>`).join('')}</select>
+        ${x.src === 'me' ? '<span class="badge me">老師增補</span>' : x.ok ? '<span class="badge me">已確認</span>' : '<span class="badge ai">AI 整理</span>'}
+        ${x.src === 'ai' && !x.ok ? '<button class="link" data-fok title="確認">✓</button>' : ''}<button class="link" data-frm title="不要這條">✕</button></div></div>`;
+    });
+    h += '</div>';
+  });
+  const removed = m2.items.filter(x => x.removed);
+  if (removed.length) h += `<details><summary class="muted">已拿掉的（${removed.length}）</summary>${removed.map(x => `<div class="sent"><span class="txt muted">${esc(x.text)}</span><button class="link" data-fback="${x.id}">恢復</button></div>`).join('')}</details>`;
+  v.innerHTML = h;
+  const find = e => m2.items.find(x => x.id === e.closest('[data-fid]').dataset.fid);
+  v.querySelectorAll('[data-ftxt]').forEach(e => e.oninput = () => { const x = find(e); x.text = e.textContent; x.ok = true; touch(); });
+  v.querySelectorAll('[data-ftxt]').forEach(e => e.onblur = () => setTimeout(() => { if (!v.contains(document.activeElement)) renderFacts(); }, 200));
+  v.querySelectorAll('[data-fkind]').forEach(e => e.onchange = () => { const x = find(e); x.kind = e.value; x.ok = true; touch(); renderFacts(); });
+  v.querySelectorAll('[data-fok]').forEach(e => e.onclick = () => { find(e).ok = true; touch(); renderFacts(); });
+  v.querySelectorAll('[data-frm]').forEach(e => e.onclick = () => { const x = find(e); if (x.src === 'me') m2.items = m2.items.filter(y => y !== x); else x.removed = true; touch(); renderFacts(); });
+  v.querySelectorAll('[data-fback]').forEach(e => e.onclick = () => { m2.items.find(x => x.id === e.dataset.fback).removed = false; touch(); renderFacts(); });
+  v.querySelectorAll('[data-ref]').forEach(e => e.onclick = () => {
+    document.querySelectorAll('.tline.hl').forEach(x => x.classList.remove('hl'));
+    const row = find(e); row.refs.forEach(r => { const el = document.getElementById('L' + r); el && el.classList.add('hl'); });
+    const el = document.getElementById('L' + e.dataset.ref); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+  v.querySelectorAll('[data-fadd]').forEach(e => e.onclick = () => {
+    const k = e.dataset.fadd;
+    modal(`<h2>增補到「${KIND[k]}」</h2><textarea id="fTxt" style="min-height:90px"></textarea><label class="muted">出處行號（可不填，用逗號分隔）</label><input id="fRefs">
+      <div class="bar" style="margin-top:10px"><button class="primary" id="fOk">加入</button><button id="fNo">取消</button></div>`);
+    $('#fTxt').focus();
+    $('#fOk').onclick = () => {
+      const t = $('#fTxt').value.trim(); if (!t) return closeModal();
+      const refs = $('#fRefs').value.split(/[,，、\s]+/).map(Number).filter(n => n >= 1 && n <= m2.lines.length);
+      m2.items.push({ id: rid(), kind: k, text: t, refs, src: 'me', ok: true }); touch(); closeModal(); renderFacts();
+    };
+    $('#fNo').onclick = closeModal;
+  });
+}
+$('#factsBtn').onclick = async () => {
+  const m2 = REC.data.m2;
+  if (m2.items && m2.items.length && !confirm('重新整理會清掉目前的事實清單（包括你的確認與增補），確定嗎？')) return;
+  try {
+    const { items } = await aiJob('facts', { lines: m2.lines }, $('#factsBtn'), `AI 整理中（${m2.lines.length} 行，約 1～3 分鐘）`);
+    m2.items = items.map(x => ({ id: rid(), kind: x.kind, text: x.text, refs: x.refs, src: 'ai', ok: false }));
+    touch(); renderFacts();
+  } catch (e) { alert(e.message); }
+};
+$('#factsManual').onclick = () => { const m2 = REC.data.m2; if (m2.items && m2.items.length && !confirm('要清掉目前的清單、自己從頭整理嗎？')) return; m2.items = []; touch(); renderFacts(); };
+$('#factsAllOk').onclick = () => { if (!confirm('確定你已經看過每一條，也核對過出處？')) return; REC.data.m2.items.forEach(x => x.ok = true); touch(); renderFacts(); };
+$('#aTxt2').oninput = e => { REC.data.m2.A = e.target.value; touch(); };
+$('#pTxt2').oninput = e => { REC.data.m2.P = e.target.value; touch(); };
+$('#draft').oninput = e => { REC.data.m2.draft = e.target.value; touch(); };
+$('#m2Demo').onclick = async () => {
+  const m2 = REC.data.m2;
+  if ((m2.lines.length || m2.A || m2.P) && !confirm('要用示範逐字稿取代目前②的內容嗎？')) return;
+  const raw = await (await fetch('/demo/demo_transcript.txt')).text();
+  REC.data.deid.map = [{ real: '陳冠宇,冠宇', code: '［學生A］' }, { real: '黃柏翰', code: '［學生B］' }, { real: '許家豪,家豪', code: '［學生C］' },
+    { real: '吳淑芬,吳老師', code: '［導師A］' }, { real: '王建國', code: '［主任A］' }];
+  REC.data.tr.segs = parseTranscript(raw); REC.data.deid.src = assembled();
+  Object.assign(m2, { lines: deidApplyText(REC.data.deid.src).text.split('\n').filter(l => l.trim()), items: null, A: '', P: '', draft: '', prop: null });
+  defaultTitle('示範：國中霸凌個案第2次晤談'); loadUI(); touch(); renderM2();
+};
+$('#composeBtn').onclick = () => {
+  const m2 = REC.data.m2, it = (m2.items || []).filter(x => !x.removed);
+  const unconf = it.filter(x => x.src === 'ai' && !x.ok).length;
+  if (unconf && !confirm(`還有 ${unconf} 條 AI 整理的事實沒確認。仍要合併嗎？`)) return;
+  if (!m2.A.trim() || !m2.P.trim()) { if (!confirm('評估（A）或計畫（P）還沒填。仍要合併嗎？')) return; }
+  if (m2.draft.trim() && !confirm('要用新合併的文稿取代目前的文稿嗎？')) return;
+  const list = k => it.filter(x => x.kind === k).map(x => '・' + x.text).join('\n');
+  let t = `【S 主觀資料】\n${list('S') || '（無）'}\n\n【O 客觀資料】\n${list('O') || '（無）'}`;
+  if (it.some(x => x.kind === 'T')) t += `\n（晤談中老師的主要回應）\n${list('T')}`;
+  t += `\n\n【A 評估】\n${m2.A.trim() || '［待老師填寫］'}\n\n【P 計畫】\n${m2.P.trim() || '［待老師填寫］'}`;
+  m2.draft = t; m2.prop = null; $('#draft').value = t; touch(); renderPolish();
+};
+// AI 修順語句後，標出原稿裡沒有的字詞（黃底），方便檢查有沒有多加內容
+function noveltyHtml(src, out) {
+  const b = bigrams(src), c = [...out], mark = c.map(() => false);
+  for (let i = 0; i < c.length; i++) {
+    if (/[\s，。、；：「」『』（）()！？!?,.…【】〔〕［］・\n0-9A-Za-z]/.test(c[i])) continue;
+    const l = i > 0 ? b.has(c[i - 1] + c[i]) : false, r = i + 1 < c.length ? b.has(c[i] + c[i + 1]) : false;
+    if (!l && !r) mark[i] = true;
+  }
+  let h = '', on = false;
+  c.forEach((ch, i) => { if (mark[i] !== on) { h += mark[i] ? '<ins class="new">' : '</ins>'; on = mark[i]; } h += esc(ch); });
+  return h + (on ? '</ins>' : '');
+}
+function renderPolish() {
+  const m2 = REC.data.m2, v = $('#polishView');
+  if (m2.prop == null) { v.innerHTML = ''; return; }
+  v.innerHTML = `<div class="cmt"><b>AI 修順後的版本</b><p class="muted" style="margin:4px 0">黃底是原稿沒有的字詞。多是連接詞；如果黃底是新的事實、評估或建議，請不要接受，或接受後自己刪掉。</p>
+    <div class="diff">${noveltyHtml(m2.draft, m2.prop)}</div>
+    <div class="row"><button class="primary" id="polOk">接受（取代下面的文稿）</button><button id="polNo">不用</button></div></div>`;
+  $('#polOk').onclick = () => { m2.draft = m2.prop; m2.prop = null; $('#draft').value = m2.draft; touch(); renderPolish(); };
+  $('#polNo').onclick = () => { m2.prop = null; touch(); renderPolish(); };
+}
+$('#polishBtn').onclick = async () => {
+  const m2 = REC.data.m2; if (!m2.draft.trim()) return alert('請先按「合併成文稿」。');
+  try { const { text } = await aiJob('polish', { text: m2.draft }, $('#polishBtn'), 'AI 修順中（約 30～90 秒）'); m2.prop = text; touch(); renderPolish(); }
+  catch (e) { alert(e.message); }
+};
+$('#dlDraftBtn').onclick = () => download(REC.title + '_輔導紀錄.txt', REC.data.m2.draft);
+$('#draftToM3').onclick = () => {
+  const t = REC.data.m2.draft; if (!t.trim()) return alert('還沒有文稿。');
+  if (REC.data.text.trim() && REC.data.text !== t && !confirm('「③」已經有內容，要用這份文稿取代嗎？（原本的修改意見與 SOAP 檢視會清掉）')) return;
+  REC.data.text = t; REC.data.comments = []; REC.data.soap = null; $('#rawText').value = t; touch(); SUB = 'soap'; setTab('refine');
+};
+
+// ---------- ③ 原文 ----------
+$('#rawText').oninput = e => { REC.data.text = e.target.value; touch(); };
+$('#importBtn').onclick = () => $('#fileIn').click();
+$('#fileIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const t = await readTextFile(f);
+    if (REC.data.text && !confirm('要用匯入的檔案取代目前全文嗎？')) return;
+    REC.data.text = t; REC.data.comments = []; REC.data.soap = null;
+    defaultTitle(f.name.replace(/\.(txt|docx)$/i, ''));
+    loadUI(); touch();
+  } catch (err) { alert(err.message); }
+};
+$('#demoRefineBtn').onclick = async () => {
+  if (REC.data.text.trim() && !confirm('要用示範紀錄取代目前全文嗎？')) return;
+  const raw = await (await fetch('/demo/demo_notes.txt')).text();
+  REC.data.deid.src = raw; REC.data.deid.map = [
+    { real: '陳冠宇,冠宇', code: '［學生A］' }, { real: '黃柏翰', code: '［學生B］' }, { real: '許家豪', code: '［學生C］' },
+    { real: '吳淑芬,吳老師', code: '［導師A］' }, { real: '王建國', code: '［主任A］' }, { real: '黃媽媽', code: '［家長B］' }, { real: '805 座號12', code: '［班級座號］' }];
+  REC.data.text = deidApplyText(raw).text; REC.data.comments = []; REC.data.soap = null;
+  defaultTitle('示範：國中霸凌個案第2次晤談');
+  loadUI(); touch(); renderRawSide();
+};
+$('#dlRawBtn').onclick = () => download((REC.title || '紀錄') + '.txt', REC.data.text);
+function renderRawSide() {
+  $('#side').innerHTML = `<h2>③ 輔導紀錄檢視與修正</h2><ol class="muted" style="padding-left:1.2em">
+  <li>「原文」：從②送過來的文稿，或自己寫的紀錄（貼上、打字、匯入 .txt／.docx）。可以隨時直接修改。</li>
+  <li>「SOAP 檢視」：AI 把每一句標上 S／O／A／P，不改寫也不新增句子。文稿裡已經有【S】【O】【A】【P】段落時，會照你的段落分，並標出 AI 覺得放錯段的句子（例如寫在 O 裡、其實是推論）。</li>
+  <li>「意見修改」：選取一段文字、寫下想怎麼改，AI 只改那一段，並標出改了哪些字；你按「接受」才會改進全文。</li></ol>
+  <div class="warnbox">自己寫的紀錄如果有真名，請先到「① 去識別化」處理，再送到這裡。</div>`;
+}
+
+// ---------- ③ 意見修改 ----------
+function reanchor() {
+  const t = REC.data.text;
+  REC.data.comments.forEach(c => {
+    if (c.status === 'done') return;
+    if (t.slice(c.start, c.end) === c.quote) { c.lost = false; return; }
+    const i = t.indexOf(c.quote); if (i >= 0) { c.start = i; c.end = i + c.quote.length; c.lost = false; } else c.lost = true;
+  });
+}
+function renderCmt() {
+  const t = REC.data.text, cs = REC.data.comments.filter(c => c.status !== 'done' && !c.lost).sort((a, b) => a.start - b.start);
+  let h = '', pos = 0;
+  cs.forEach(c => { if (c.start < pos) return; h += esc(t.slice(pos, c.start)) + `<mark data-id="${c.id}">${esc(t.slice(c.start, c.end))}</mark>`; pos = c.end; });
+  $('#view').innerHTML = (h + esc(t.slice(pos))) || '<span class="muted">先到「原文」放入紀錄。</span>';
+  $('#view').querySelectorAll('mark').forEach(m => m.onclick = () => { const el = document.getElementById('c_' + m.dataset.id); el && el.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  const all = REC.data.comments;
+  $('#side').innerHTML = `<h2>修改意見（${all.filter(c => c.status !== 'done').length} 則待處理）</h2>
+    <p class="muted">在左邊用滑鼠選取一段文字，就可以加意見。選取範圍會自動對齊到完整的句子或短句。</p>` + all.map(cmtCard).join('');
+  $('#side').querySelectorAll('button[data-act]').forEach(b => b.onclick = () => cmtAct(b.dataset.act, b.dataset.id, b));
+}
+function cmtCard(c) {
+  let body = `<div class="q">${esc(c.quote)}</div><div class="note">${esc(c.note)}</div>`;
+  if (c.lost) body += `<div class="warnbox">原文已被改動，找不到這段文字。請刪除這則意見後重新選取。</div>`;
+  if (c.status === 'done') return `<div class="cmt done" id="c_${c.id}">${body}<div class="muted">已處理（${esc(c.how || '')}）</div><div class="row"><button class="link" data-act="del" data-id="${c.id}">移除</button></div></div>`;
+  if (c.proposal != null) {
+    body += `<div class="diff">${diffHtml(c.quote, c.proposal)}</div>`;
+    if (/［待老師補充/.test(c.proposal)) body += `<div class="warnbox">AI 標了「待老師補充」，接受後記得自己補上。</div>`;
+    body += `<div class="row"><button class="primary" data-act="accept" data-id="${c.id}">接受這個修改</button><button data-act="edit" data-id="${c.id}">我自己改</button><button data-act="ai" data-id="${c.id}">請 AI 重寫</button><button class="link" data-act="reject" data-id="${c.id}">不採用</button></div>`;
+  } else if (!c.lost) {
+    body += `<div class="row"><button class="primary" data-act="ai" data-id="${c.id}">請 AI 依意見改這段</button><button data-act="edit" data-id="${c.id}">我自己改</button><button class="link" data-act="del" data-id="${c.id}">刪除意見</button></div>`;
+  } else body += `<div class="row"><button class="link" data-act="del" data-id="${c.id}">刪除意見</button></div>`;
+  return `<div class="cmt" id="c_${c.id}">${body}</div>`;
+}
+async function cmtAct(act, id, btn) {
+  const cs = REC.data.comments, c = cs.find(x => x.id === id);
+  if (act === 'del') { REC.data.comments = cs.filter(x => x.id !== id); }
+  if (act === 'reject') { c.proposal = null; }
+  if (act === 'ai') {
+    btn.disabled = true; btn.textContent = 'AI 修改中…（約 10～40 秒）';
+    const t = REC.data.text, ctx = t.slice(Math.max(0, c.start - 300), Math.min(t.length, c.end + 300));
+    try { c.proposal = (await api('/api/rewrite', { quote: c.quote, note: c.note, context: ctx })).text; }
+    catch (e) { alert(e.message); }
+  }
+  if (act === 'edit') { return editBox(c); }
+  if (act === 'accept') { applyChange(c, c.proposal, 'AI 修改，已由老師確認'); }
+  touch(); renderCmt();
+}
+function editBox(c) {
+  modal(`<h2>自己修改這一段</h2><p class="muted">意見：${esc(c.note)}</p><textarea id="eTxt" style="min-height:160px">${esc(c.proposal ?? c.quote)}</textarea>
+    <div class="bar" style="margin-top:10px"><button class="primary" id="eOk">套用到全文</button><button id="eNo">取消</button></div>`);
+  $('#eOk').onclick = () => { applyChange(c, $('#eTxt').value, '老師自己修改'); closeModal(); touch(); renderCmt(); };
+  $('#eNo').onclick = closeModal;
+}
+function applyChange(c, newText, how) {
+  const t = REC.data.text;
+  if (t.slice(c.start, c.end) !== c.quote) { alert('原文已被改動，無法套用。'); return; }
+  const delta = newText.length - (c.end - c.start);
+  REC.data.text = t.slice(0, c.start) + newText + t.slice(c.end);
+  REC.data.comments.forEach(o => { if (o !== c && o.status !== 'done' && o.start >= c.end) { o.start += delta; o.end += delta; } });
+  Object.assign(c, { status: 'done', how, result: newText, proposal: null });
+  if (REC.data.soap) REC.data.soap.stale = true;
+  $('#rawText').value = REC.data.text;
+}
+document.addEventListener('mouseup', () => setTimeout(() => {
+  const bar = $('#selBar'); if (TAB !== 'refine' || SUB !== 'cmt') return bar.classList.add('hidden');
+  const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return bar.classList.add('hidden');
+  const r = s.getRangeAt(0); if (!$('#view').contains(r.commonAncestorContainer)) return bar.classList.add('hidden');
+  const rect = r.getBoundingClientRect(); bar.style.left = Math.max(8, rect.left) + 'px'; bar.style.top = (rect.bottom + 6) + 'px'; bar.classList.remove('hidden');
+}, 0));
+function offsetOf(node, off) { const r = document.createRange(); r.setStart($('#view'), 0); r.setEnd(node, off); return r.toString().length; }
+$('#addCmtBtn').onmousedown = e => e.preventDefault();
+$('#addCmtBtn').onclick = () => {
+  const s = getSelection(), r = s.getRangeAt(0);
+  let start = offsetOf(r.startContainer, r.startOffset), end = offsetOf(r.endContainer, r.endOffset);
+  const t = REC.data.text; while (start < end && /\s/.test(t[start])) start++; while (end > start && /\s/.test(t[end - 1])) end--;
+  if (end <= start) return;
+  const B = /[\n。！？!?，,、；;：:「」『』（）()]/;
+  for (let k = 0; k < 12 && start > 0 && !B.test(t[start - 1]); k++) start--;
+  for (let k = 0; k < 12 && end < t.length && !B.test(t[end - 1]) && !B.test(t[end]); k++) end++;
+  if (end < t.length && /[。！？!?，,、；;]/.test(t[end])) end++;
+  if (REC.data.comments.some(c => c.status !== 'done' && !c.lost && c.start < end && start < c.end)) { alert('這段和另一則意見重疊了，請先處理那一則。'); return; }
+  $('#selBar').classList.add('hidden');
+  modal(`<h2>你想怎麼改這段？</h2><div class="cmt"><div class="q">${esc(t.slice(start, end))}</div></div>
+    <textarea id="nTxt" style="min-height:100px" placeholder="例如：這句是我的推論，改成學生原話並加引號；或：刪掉形容詞，只寫看到的行為"></textarea>
+    <div class="bar" style="margin-top:10px"><button class="primary" id="nOk">加入意見</button><button id="nNo">取消</button></div>`);
+  $('#nTxt').focus();
+  $('#nOk').onclick = () => {
+    const note = $('#nTxt').value.trim(); if (!note) return;
+    REC.data.comments.push({ id: rid(), start, end, quote: t.slice(start, end), note, status: 'open', proposal: null });
+    closeModal(); s.removeAllRanges(); touch(); renderCmt();
+  };
+  $('#nNo').onclick = closeModal;
+};
+function diffHtml(a, b) {
+  const A = [...a], B = [...b], n = A.length, m = B.length;
+  if (n * m > 4e6) return `<del>${esc(a)}</del><ins>${esc(b)}</ins>`;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let i = 0, j = 0, out = '', cur = '', kind = '';
+  const flush = () => { if (!cur) return; out += kind === 'd' ? `<del>${esc(cur)}</del>` : kind === 'i' ? `<ins>${esc(cur)}</ins>` : esc(cur); cur = ''; };
+  const push = (k, ch) => { if (k !== kind) { flush(); kind = k; } cur += ch; };
+  while (i < n && j < m) { if (A[i] === B[j]) { push('s', A[i]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) push('d', A[i++]); else push('i', B[j++]); }
+  while (i < n) push('d', A[i++]); while (j < m) push('i', B[j++]); flush();
+  return out;
+}
+
+// ---------- ③ SOAP 歸類 ----------
+// 切句；文稿有【S】【O】【A】【P】標題時，記下每句原本放在哪一段
+function splitSentences(t) {
+  const out = []; let cur = null;
+  t.split('\n').forEach(line => {
+    const h = line.trim().match(/^【\s*([SOAP])\b/i);
+    if (h) { cur = h[1].toUpperCase(); return; }
+    (line.match(/[^。！？!?]+[。！？!?」』）)]*|[。！？!?]+/g) || []).forEach(s => { s = s.trim().replace(/^・\s*/, ''); if (s && !/^［待老師填寫］$|^（無）$|^（晤談中老師的主要回應）$/.test(s)) out.push({ text: s, hdr: cur }); });
+  });
+  return out;
+}
+function renderSoap() {
+  const sp = REC.data.soap;
+  const mis = sp ? sp.sents.filter(s => !s.removed && s.hdr && s.ai && s.ai !== s.label && !s.ok).length : 0;
+  let side = `<h2>SOAP 檢視</h2><p class="muted">AI 只幫每一句「標分類」，不會改寫或新增句子。文稿有【S】【O】【A】【P】段落時，句子照你的段落放，紅色標籤是 AI 覺得放錯段的地方。分類常會出錯，請逐句看過：改分類、按 ✓ 確認，不需要的句子可以取消，缺的內容自己增補。</p>
+    ${mis ? `<div class="warnbox">有 ${mis} 句 AI 覺得放錯段，請看紅色標籤。要搬就改左邊的下拉選單；確定沒放錯就按 ✓。</div>` : ''}
+    <div class="bar"><button class="primary" id="soapAi" ${REC.data.text.trim() ? '' : 'disabled'}>${sp ? '依目前全文重新請 AI 標記' : '請 AI 標記分類'}</button>
+    <button id="soapManual">不用 AI，自己分類</button></div>`;
+  if (sp) {
+    const unconf = sp.sents.filter(s => !s.removed && s.src === 'ai' && !s.ok).length;
+    side += `<p>${unconf ? `<b style="color:#8a4b00">還有 ${unconf} 句 AI 分類未確認</b>` : '<b style="color:#1d6b3a">全部句子都已確認</b>'}</p>
+      <div class="bar"><button id="soapAllOk">把目前顯示的分類全部確認</button><button id="soapExport">下載 SOAP 定稿</button></div>`;
+    if (sp.stale) side += `<div class="warnbox">全文在歸類後有改過，下面的句子可能和全文不一致。可以重新請 AI 標記（你的確認會清掉）。</div>`;
+  }
+  $('#side').innerHTML = side;
+  $('#soapAi').onclick = soapAi;
+  $('#soapManual').onclick = () => { if (sp && !confirm('要清掉目前的歸類、重新開始嗎？')) return; REC.data.soap = { sents: splitSentences(REC.data.text).map(x => ({ id: rid(), text: x.text, label: x.hdr || 'X', src: 'ai', ok: false })) }; touch(); renderSoap(); };
+  if (sp) {
+    $('#soapAllOk').onclick = () => { if (!confirm('確定你已經看過每一句的分類？')) return; sp.sents.forEach(s => s.ok = true); touch(); renderSoap(); };
+    $('#soapExport').onclick = exportSoap;
+  }
+  if (!sp) { $('#soapView').innerHTML = '<p class="muted">還沒有歸類。按右邊的按鈕開始。</p>'; return; }
+  let h = '';
+  ['S', 'O', 'A', 'P', 'X'].forEach(L => {
+    const rows = sp.sents.filter(s => s.label === L && !s.removed);
+    h += `<div class="sgroup"><h3>${LABELS[L]}<button class="link" data-add="${L}">＋增補一句</button></h3>`;
+    if (!rows.length && L !== 'X') h += `<div class="empty">這一欄目前沒有內容。需要的話請老師自己增補，AI 不會代寫。</div>`;
+    rows.forEach(s => {
+      h += `<div class="sent" style="background:var(--${L})"><select data-id="${s.id}">${['S', 'O', 'A', 'P', 'X'].map(k => `<option ${k === L ? 'selected' : ''}>${k}</option>`).join('')}</select>
+        <span class="txt">${esc(s.text)}</span>
+        ${s.src === 'me' ? '<span class="badge me">老師增補</span>' : s.ok ? '<span class="badge me">已確認</span>' : s.hdr ? (s.ai && s.ai !== s.hdr ? `<span class="badge ai" style="background:#fdecea;color:#b42318">AI 覺得像 ${s.ai}</span>` : '<span class="badge me">照你的段落</span>') : '<span class="badge ai">AI 建議</span>'}
+        ${s.src === 'ai' && !s.ok ? `<button class="link" data-ok="${s.id}" title="確認分類">✓</button>` : ''}
+        <button class="link" data-rm="${s.id}" title="${s.src === 'me' ? '刪除' : '取消這句'}">✕</button></div>`;
+    });
+    h += '</div>';
+  });
+  const removed = sp.sents.filter(s => s.removed);
+  if (removed.length) h += `<details><summary class="muted">已取消的句子（${removed.length}）</summary>${removed.map(s => `<div class="sent"><span class="txt muted">${esc(s.text)}</span><button class="link" data-back="${s.id}">恢復</button></div>`).join('')}</details>`;
+  $('#soapView').innerHTML = h;
+  const find = id => sp.sents.find(s => s.id === id);
+  $('#soapView').querySelectorAll('select[data-id]').forEach(e => e.onchange = () => { const s = find(e.dataset.id); s.label = e.value; s.ok = true; touch(); renderSoap(); });
+  $('#soapView').querySelectorAll('[data-ok]').forEach(e => e.onclick = () => { find(e.dataset.ok).ok = true; touch(); renderSoap(); });
+  $('#soapView').querySelectorAll('[data-rm]').forEach(e => e.onclick = () => { const s = find(e.dataset.rm); if (s.src === 'me') sp.sents = sp.sents.filter(x => x !== s); else s.removed = true; touch(); renderSoap(); });
+  $('#soapView').querySelectorAll('[data-back]').forEach(e => e.onclick = () => { find(e.dataset.back).removed = false; touch(); renderSoap(); });
+  $('#soapView').querySelectorAll('[data-add]').forEach(e => e.onclick = () => {
+    const L = e.dataset.add;
+    modal(`<h2>增補到「${LABELS[L]}」</h2><textarea id="aTxt" style="min-height:100px"></textarea><div class="bar" style="margin-top:10px"><button class="primary" id="aOk">加入</button><button id="aNo">取消</button></div>`);
+    $('#aTxt').focus();
+    $('#aOk').onclick = () => { const t = $('#aTxt').value.trim(); if (t) { sp.sents.push({ id: rid(), text: t, label: L, src: 'me', ok: true }); touch(); } closeModal(); renderSoap(); };
+    $('#aNo').onclick = closeModal;
+  });
+}
+async function soapAi() {
+  if (REC.data.soap && !confirm('重新標記會清掉目前的歸類與確認，確定嗎？')) return;
+  const sents = splitSentences(REC.data.text); if (!sents.length) return;
+  const b = $('#soapAi'); b.disabled = true; b.textContent = `AI 標記中…（${sents.length} 句，約 20～90 秒）`;
+  try {
+    const r = await api('/api/soap', { sentences: sents.map(x => x.text) });
+    REC.data.soap = { sents: sents.map((x, i) => ({ id: rid(), text: x.text, hdr: x.hdr, ai: r.labels[i], label: x.hdr || r.labels[i], src: 'ai', ok: false })) };
+    touch();
+  } catch (e) { alert(e.message); }
+  renderSoap();
+}
+function exportSoap() {
+  const sp = REC.data.soap, unconf = sp.sents.filter(s => !s.removed && s.src === 'ai' && !s.ok).length;
+  if (unconf && !confirm(`還有 ${unconf} 句 AI 分類沒有確認。仍要下載嗎？（檔案裡會標註未確認）`)) return;
+  let t = REC.title + '\n\n';
+  ['S', 'O', 'A', 'P'].forEach(L => {
+    t += `【${LABELS[L]}】\n`;
+    const rows = sp.sents.filter(s => s.label === L && !s.removed);
+    t += rows.length ? rows.map(s => '・' + s.text + (s.src === 'ai' && !s.ok ? '（AI 分類，未確認）' : '')).join('\n') : '（無）';
+    t += '\n\n';
+  });
+  download(REC.title + '_SOAP.txt', t);
+}
+
+// ---------- 帳號 ----------
+$('#pwBtn').onclick = () => {
+  modal(`<h2>改密碼</h2><label class="muted">舊密碼</label><input id="pOld" type="password"><label class="muted">新密碼（至少 8 個字元）</label><input id="pNew" type="password">
+    <div class="bar" style="margin-top:12px"><button class="primary" id="pOk">更改</button><button id="pNo">取消</button></div><div class="err" id="pErr"></div>`);
+  $('#pOk').onclick = async () => { try { await api('/api/password', { old: $('#pOld').value, new: $('#pNew').value }); closeModal(); alert('密碼已更改'); } catch (e) { $('#pErr').textContent = e.message; } };
+  $('#pNo').onclick = closeModal;
+};
+$('#usersBtn').onclick = async () => {
+  const us = await api('/api/users');
+  modal(`<h2>帳號管理</h2><table>${us.map(u => `<tr><td>${esc(u.name)}${u.admin ? '（管理者）' : ''}</td><td style="text-align:right">
+      <button class="link" data-reset="${esc(u.name)}">重設密碼</button>${u.name !== ME.user ? `<button class="link danger" data-del="${esc(u.name)}">刪除</button>` : ''}</td></tr>`).join('')}</table>
+    <h3 style="font-size:16px;margin:16px 0 4px">新增帳號</h3>
+    <input id="uName" placeholder="姓名或代號"><input id="uPw" type="password" placeholder="初始密碼（至少 8 個字元）" style="margin-top:6px">
+    <label class="muted" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="uAdmin" style="width:auto">也是管理者</label>
+    <div class="bar" style="margin-top:10px"><button class="primary" id="uAdd">新增</button><button id="uClose">關閉</button></div><div class="err" id="uErr"></div>
+    <p class="muted">刪除帳號不會刪掉他的紀錄檔；紀錄仍留在這台電腦的 data 資料夾。</p>`);
+  $('#uAdd').onclick = async () => { try { await api('/api/users/add', { name: $('#uName').value, password: $('#uPw').value, admin: $('#uAdmin').checked }); $('#usersBtn').click(); } catch (e) { $('#uErr').textContent = e.message; } };
+  $('#uClose').onclick = closeModal;
+  $('#modalBox').querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => { const p = prompt('替「' + b.dataset.reset + '」設定新密碼（至少 8 個字元）'); if (!p) return; try { await api('/api/users/reset', { name: b.dataset.reset, password: p }); alert('已重設'); } catch (e) { alert(e.message); } });
+  $('#modalBox').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('刪除帳號「' + b.dataset.del + '」？')) return; try { await api('/api/users/delete', { name: b.dataset.del }); $('#usersBtn').click(); } catch (e) { alert(e.message); } });
+};
+
+boot();
+</script>
+</body>
+</html>
