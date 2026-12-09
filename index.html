@@ -583,7 +583,7 @@ async function transcribe(blob, name) {
     });
     REC.data.tr.segs = res.segs.map(s => ({ id: rid(), type: 'u', t: s.t, spk: '', spkAi: false, orig: s.text, text: s.text, prop: null }));
     defaultTitle(name.replace(/\.[^.]+$/, '')); touch(); renderTr();
-    bar.value = 100; msg.textContent = `完成，用了 ${Math.round((Date.now() - t0) / 1000)} 秒。接著標說話者、整理口語、加補註。Whisper 偶爾會漏掉一兩句，請對照錄音。`;
+    bar.value = 100; msg.textContent = `完成，用了 ${Math.round((Date.now() - t0) / 1000)} 秒。接著標說話者、整理口語、加補註。Whisper 偶爾會漏掉一兩句，請對照錄音。` + (res.dropped && res.dropped.length ? ` 已拿掉 ${res.dropped.length} 句 Whisper 在靜音處誤生的字幕句（例如「${res.dropped[0]}」）。` : '');
   } catch (e) { msg.textContent = '失敗：' + e.message + '（如果是格式問題，請把錄音另存成 mp3 或 wav 再試）'; }
   btns.forEach(b => b.disabled = false);
 }

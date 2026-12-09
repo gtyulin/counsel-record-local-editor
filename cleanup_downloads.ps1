@@ -2,9 +2,12 @@
 # 只會找本編輯器固定檔名的檔案，列出來給你看，你確認後才處理；其他檔案一律不碰。
 # 用法：在本資料夾開 PowerShell，執行
 #   powershell -ExecutionPolicy Bypass -File .\cleanup_downloads.ps1
+#   （要清別的資料夾，例如外接碟：加上 -Folder E:\輔導）
+param([string]$Folder = '')
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $dl = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction SilentlyContinue).'{374DE290-123F-4565-9164-39C4925E467B}'
 if ($dl) { $dl = [Environment]::ExpandEnvironmentVariables($dl) } else { $dl = Join-Path $env:USERPROFILE 'Downloads' }
+if ($Folder) { $dl = $Folder }
 if (-not (Test-Path -LiteralPath $dl -PathType Container)) { Write-Host "找不到「下載」資料夾：$dl"; exit 1 }
 $patterns = '輔導草稿_*', '*_輔導紀錄.txt', '*_SOAP.txt', '*_逐字稿.txt', '*_去識別化.txt', '*.deid-map.json', '*.counsel.json'
 $files = foreach ($p in $patterns) { Get-ChildItem -LiteralPath $dl -File -Filter $p -ErrorAction SilentlyContinue }

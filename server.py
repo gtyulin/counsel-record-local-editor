@@ -140,6 +140,10 @@ def load_config():
         c = {}
     d = c.get("retain_days", DEFAULT_RETAIN_DAYS)
     c["retain_days"] = d if isinstance(d, int) and 1 <= d <= 30 else DEFAULT_RETAIN_DAYS
+    if not isinstance(c.get("since"), (int, float)):
+        # 第一次啟用「自動清除」（新安裝或從舊版升級）：從今天起算，舊版留下的草稿也有完整的保留天數
+        c["since"] = time.time()
+        save_config(c)
     return c
 
 
@@ -152,7 +156,8 @@ def save_config(c):
 
 def purge_expired():
     """這台電腦只放草稿：最後修改超過保留天數的草稿、丟進 trash 超過保留天數的檔案，都從這台電腦清除。"""
-    limit = load_config()["retain_days"] * 86400
+    c = load_config()
+    limit, since = c["retain_days"] * 86400, c["since"]
     now, n = time.time(), 0
     for d in glob.glob(os.path.join(DATA, "u_*")):
         for fp in glob.glob(os.path.join(d, "*.json")):
@@ -161,10 +166,10 @@ def purge_expired():
                     upd = json.load(f).get("updated", 0)
             except (OSError, ValueError):
                 upd = os.path.getmtime(fp)
-            if now - (upd or os.path.getmtime(fp)) > limit:
+            if now - max(upd or os.path.getmtime(fp), since) > limit:
                 os.remove(fp); n += 1
         for fp in glob.glob(os.path.join(d, "trash", "*.json")):
-            if now - os.path.getmtime(fp) > limit:   # 丟進 trash 時會把修改時間設成丟的那一刻
+            if now - max(os.path.getmtime(fp), since) > limit:   # 丟進 trash 時會把修改時間設成丟的那一刻
                 os.remove(fp); n += 1
     return n
 
@@ -338,6 +343,10 @@ def run_whisper(job_id, in_path, raw=False):
                 pass
 
 
+# Whisper 在靜音或雜音段常「幻聽」出影片網站的片尾字幕；這類句子不可能出現在晤談，直接拿掉並告知老師
+HALLU = re.compile(r"點贊|點讚|訂閱|轉發|打賞|明鏡|點點欄目|字幕由|字幕志願者|Amara|感謝觀看|謝謝觀看|請不吝")
+
+
 def run_whisper_cli(job, wav_path):
     cmd = [WHISPER_CLI, "-m", WHISPER_MODEL, "-l", "zh", "-f", wav_path, "-pp"]
     if WHISPER_PROMPT:
@@ -360,7 +369,9 @@ def run_whisper_cli(job, wav_path):
             segs.append({"t": round(parse_ts(*m.group(1, 2, 3)), 1), "text": to_trad(m.group(4).strip())})
         elif ln.strip() and not m:
             segs.append({"t": None, "text": to_trad(ln.strip())})
-    job.update(state="done", progress=100, result={"segs": segs, "converted": bool(S2T)})
+    keep = [x for x in segs if not HALLU.search(x["text"])]
+    dropped = [x["text"] for x in segs if HALLU.search(x["text"])]
+    job.update(state="done", progress=100, result={"segs": keep, "dropped": dropped, "converted": bool(S2T)})
 
 
 # ---------- 模組一、二用的 AI 工作（逐段處理，回報進度） ----------
@@ -405,7 +416,8 @@ FACTS_SCHEMA = {"type": "object", "properties": {"items": {"type": "array", "ite
 POLISH_SYS = (
     "下面是輔導紀錄草稿的一個段落，內容多是條列。請把條列改寫成通順的段落，只修銜接語句與標點。\n"
     "規則：不得新增、刪除或改變任何事實、人物、時間、數字、範圍與程度；不要加結論、評估或建議；"
-    "「」裡的原話一字不改；"
+    "「」裡的原話一字不改；銜接只用中性的連接詞（此外、接著、並、之後），"
+    "不要加入詮釋或標籤性的字眼（例如「內心的掙扎」「自傷行為」「情緒低落」），原文沒寫的感受與判斷一律不加；"
     "凡涉及自傷、自殺、暴力、霸凌、受虐、性平等安全風險的關鍵陳述，必須逐字以「」保留學生原話，不得改寫、淡化、概括或省略。"
     "只輸出改寫後的段落，不要加標題。"
 )
@@ -635,13 +647,13 @@ class H(BaseHTTPRequestHandler):
         if not name:
             return self.send(401, {"error": "請先登入"})
         if url.path == "/api/records":
-            d, out = user_dir(name), []
+            d, out, cfg = user_dir(name), [], load_config()
             for fn in os.listdir(d):
                 if fn.endswith(".json"):
                     with open(os.path.join(d, fn), encoding="utf-8") as f:
                         r = json.load(f)
                     out.append({"id": r["id"], "title": r.get("title", ""), "updated": r.get("updated", 0),
-                                "expires": r.get("updated", 0) + load_config()["retain_days"] * 86400})
+                                "expires": max(r.get("updated", 0), cfg["since"]) + cfg["retain_days"] * 86400})
             return self.send(200, sorted(out, key=lambda r: -r["updated"]))
         if url.path == "/api/record":
             rid = parse_qs(url.query).get("id", [""])[0]

@@ -44,7 +44,7 @@ if ($smi) {
   $p = $g -split ',\s*'
   $vram = [math]::Round([int]$p[1] / 1024, 1)
   if ($vram -ge 8) { OK "顯示卡 $($p[0])，VRAM $vram GB，驅動 $($p[2])" }
-  elseif ($vram -ge 6) { WARN "顯示卡 $($p[0])，VRAM $vram GB（可用，但語音轉寫和 AI 同時用會接近上限），驅動 $($p[2])" }
+  elseif ($vram -ge 6) { WARN "顯示卡 $($p[0])，VRAM $vram GB（可用；語音轉寫和 AI 會排隊輪流用顯示卡，8 GB 以上更從容），驅動 $($p[2])" }
   else { WARN "顯示卡 $($p[0]) 的 VRAM 只有 $vram GB，AI 會部分改用 CPU，速度較慢" }
 } else { WARN "找不到 NVIDIA 顯示卡（或驅動）：系統仍可使用，但 AI 與語音轉寫會改用 CPU，慢很多" }
 
